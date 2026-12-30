@@ -1,17 +1,27 @@
-import { t, Trans } from "@lingui/macro";
-import { json, type MetaFunction } from "@remix-run/node";
-import { LocaleSelector } from "~/modules/lingui/lingui";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import {
+  json,
+  type LoaderFunctionArgs,
+  type MetaFunction,
+} from "@remix-run/node";
+import { loadCatalog, LocaleSelector } from "~/modules/lingui/lingui";
+import { linguiServer } from "~/modules/lingui/lingui.server";
 
 export const meta: MetaFunction<typeof loader> = ({ data }) => {
   return [
     { title: data?.title ?? t`An Unexpected Error Occured` },
-    { name: "description", content: t`Welcome to Remix!` },
+    { name: "description", content: data?.description },
   ];
 };
 
-export function loader() {
+export async function loader({ request }: LoaderFunctionArgs) {
+  // Loaders run before entry.server.tsx activates a locale, and `t` needs one.
+  await loadCatalog(await linguiServer.getLocale(request));
+
   return json({
     title: t`New Remix App`,
+    description: t`Welcome to Remix!`,
   })
 }
 

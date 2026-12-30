@@ -1,12 +1,15 @@
-import { type CallExpression, type Expression } from "@babel/types"
+import type { CallExpression, Expression } from "./types"
 import {
   tokenizeTemplateLiteral,
   tokenizeChoiceComponent,
   createMacroJsContext,
 } from "./macroJsAst"
 import type { NodePath } from "@babel/traverse"
-import { transformSync } from "@babel/core"
+import { transformSync, types, type PluginItem } from "@babel/core"
 import { JsMacroName } from "./constants"
+import Module from "node:module"
+
+const require = Module.createRequire(import.meta.url)
 
 const parseExpression = (expression: string) => {
   let path: NodePath<Expression>
@@ -17,17 +20,18 @@ const parseExpression = (expression: string) => {
     configFile: false,
     presets: [],
     plugins: [
-      "@babel/plugin-syntax-jsx",
-      {
+      require.resolve("@babel/plugin-syntax-jsx"),
+      // Babel 8 accepts only a plugin name or factory here
+      (() => ({
         visitor: {
           "CallExpression|TaggedTemplateExpression": (
-            d: NodePath<Expression>
+            d: NodePath<Expression>,
           ) => {
             path = d
             d.stop()
           },
         },
-      },
+      })) as PluginItem,
     ],
   })
 
@@ -36,11 +40,11 @@ const parseExpression = (expression: string) => {
 
 function createMacroCtx() {
   return createMacroJsContext(
+    types,
     (identifier, macro) => {
       return identifier.name === macro
     },
-    false, // stripNonEssentialProps
-    false // stripMessageProp
+    "all",
   )
 }
 
@@ -150,7 +154,7 @@ describe("js macro", () => {
 
     it("message with double escaped literals it's stripped", () => {
       const exp = parseExpression(
-        "t`Passing \\`${argSet}\\` is not supported.`"
+        "t`Passing \\`${argSet}\\` is not supported.`",
       )
       const tokens = tokenizeTemplateLiteral(exp.node, createMacroCtx())
       expect(tokens).toMatchObject([
@@ -180,12 +184,12 @@ describe("js macro", () => {
   describe("tokenizeChoiceComponent", () => {
     it("plural", () => {
       const exp = parseExpression(
-        "plural(count, { one: '# book', other: '# books'})"
+        "plural(count, { one: '# book', other: '# books'})",
       )
       const tokens = tokenizeChoiceComponent(
         (exp as NodePath<CallExpression>).node,
         JsMacroName.plural,
-        createMacroCtx()
+        createMacroCtx(),
       )
       expect(tokens).toEqual({
         type: "arg",
@@ -209,12 +213,12 @@ describe("js macro", () => {
           0: 'No books',
           one: '# book',
           other: '# books'
-         })`
+         })`,
       )
       const tokens = tokenizeChoiceComponent(
         (exp as NodePath<CallExpression>).node,
         JsMacroName.plural,
-        createMacroCtx()
+        createMacroCtx(),
       )
       expect(tokens).toEqual({
         type: "arg",
@@ -235,12 +239,12 @@ describe("js macro", () => {
 
     it("plural with template literal", () => {
       const exp = parseExpression(
-        "plural(count, { one: `# glass of ${drink}`, other: `# glasses of ${drink}`})"
+        "plural(count, { one: `# glass of ${drink}`, other: `# glasses of ${drink}`})",
       )
       const tokens = tokenizeChoiceComponent(
         (exp as NodePath<CallExpression>).node,
         JsMacroName.plural,
-        createMacroCtx()
+        createMacroCtx(),
       )
       expect(tokens).toEqual({
         type: "arg",
@@ -292,12 +296,12 @@ describe("js macro", () => {
             other: "they"
           }),
           other: otherText
-        })`
+        })`,
       )
       const tokens = tokenizeChoiceComponent(
         (exp as NodePath<CallExpression>).node,
         JsMacroName.plural,
-        createMacroCtx()
+        createMacroCtx(),
       )
       expect(tokens).toEqual({
         type: "arg",
@@ -349,12 +353,12 @@ describe("js macro", () => {
           male: "he",
           female: "she",
           other: "they"
-        })`
+        })`,
       )
       const tokens = tokenizeChoiceComponent(
         (exp as NodePath<CallExpression>).node,
         JsMacroName.select,
-        createMacroCtx()
+        createMacroCtx(),
       )
       expect(tokens).toMatchObject({
         format: "select",

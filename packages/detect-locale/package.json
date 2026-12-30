@@ -1,50 +1,41 @@
 {
   "name": "@lingui/detect-locale",
-  "version": "5.0.0",
+  "version": "6.13.0",
+  "type": "module",
   "sideEffects": false,
-  "description": "@Lingui package to help you find the correct browser/server locale",
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.mjs",
-  "types": "./dist/index.d.ts",
+  "description": "Detects the user's locale from the URL, a cookie, storage, the browser settings or the HTML lang attribute",
   "license": "MIT",
   "keywords": [
+    "lingui",
+    "locale-detection",
     "i18n",
-    "i10n",
-    "i9n",
     "internationalization",
-    "localization",
-    "translation",
-    "multilingual"
+    "accept-language",
+    "navigator-language",
+    "localization"
   ],
   "scripts": {
-    "build": "rimraf ./dist && unbuild",
-    "stub": "unbuild --stub"
+    "build": "unbuild",
+    "check-types": "tsc --noEmit"
   },
   "author": {
     "name": "Sergio Moreno",
     "email": "sergiomorenoalbert@gmail.com"
   },
+  "homepage": "https://lingui.dev",
   "repository": {
     "type": "git",
-    "url": "https://github.com/lingui/js-lingui.git"
+    "url": "git+https://github.com/lingui/js-lingui.git",
+    "directory": "packages/detect-locale"
   },
   "bugs": {
     "url": "https://github.com/lingui/js-lingui/issues"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.19.0"
   },
   "exports": {
-    ".": {
-      "require": {
-        "types": "./dist/index.d.cts",
-        "default": "./dist/index.cjs"
-      },
-      "import": {
-        "types": "./dist/index.d.mts",
-        "default": "./dist/index.mjs"
-      }
-    },
+    ".": "./dist/index.mjs",
     "./package.json": "./package.json"
   },
   "files": [
@@ -53,7 +44,12 @@
     "dist/"
   ],
   "devDependencies": {
-    "jsdom": "^16.4.0",
-    "unbuild": "2.0.0"
+    "happy-dom": "^21.0.4",
+    "typescript": "catalog:",
+    "unbuild": "catalog:",
+    "vitest": "catalog:"
+  },
+  "unbuild": {
+    "declaration": "node16"
   }
 }

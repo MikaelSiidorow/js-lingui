@@ -1,8 +1,15 @@
+---
+title: Migration guide from 4.x to 5.x
+description: Upgrade Lingui from 4.x to 5.x. Node.js 20 minimum, React and JS macros split into separate packages, whitespace handling changes and the new useLingui macro
+---
+
 # Migration guide from 4.x to 5.x
 
 This guide will help you migrate from Lingui 4.x to 5.x. It covers the most important changes and breaking changes.
 
 Need to upgrade an older project to v4 first? See our [older migration guide](/releases/migration-4).
+
+If you're looking for 4.x documentation, you can find it at [v4.lingui.dev](https://v4.lingui.dev/).
 
 ## Node.js Version
 

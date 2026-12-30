@@ -1,57 +1,77 @@
-import * as R from "ramda"
-import type { MergeOptions } from "../catalog"
-import { CatalogType, ExtractedCatalogType, MessageType } from "../types"
+import type { MergeOptions } from "../catalog.js"
+import { CatalogType, ExtractedCatalogType } from "../types.js"
 
 export function mergeCatalog(
-  prevCatalog: CatalogType,
+  prevCatalog: CatalogType | undefined,
   nextCatalog: ExtractedCatalogType,
   forSourceLocale: boolean,
-  options: MergeOptions
+  options: MergeOptions,
 ): CatalogType {
+  prevCatalog = prevCatalog || {}
   const nextKeys = Object.keys(nextCatalog)
+  const prevKeys = Object.keys(prevCatalog)
 
-  const prevKeys = R.keys(prevCatalog).map(String)
+  // this part is optimized for performance, see https://github.com/lingui/js-lingui/pull/2540
+  const hasKeysInBothCatalogs = prevKeys.length > 0 && nextKeys.length > 0
+  let newKeys: string[]
+  let mergeKeys: string[]
+  let obsoleteKeys: string[]
 
-  const newKeys = R.difference(nextKeys, prevKeys)
-  const mergeKeys = R.intersection(nextKeys, prevKeys)
-  const obsoleteKeys = R.difference(prevKeys, nextKeys)
+  if (hasKeysInBothCatalogs) {
+    const prevKeySet = new Set(prevKeys)
+    const nextKeySet = new Set(nextKeys)
+
+    newKeys = nextKeys.filter((key) => !prevKeySet.has(key))
+    mergeKeys = nextKeys.filter((key) => prevKeySet.has(key))
+    obsoleteKeys = prevKeys.filter((key) => !nextKeySet.has(key))
+  } else {
+    newKeys = nextKeys
+    mergeKeys = []
+    obsoleteKeys = prevKeys
+  }
 
   // Initialize new catalog with new keys
-  const newMessages = R.mapObjIndexed(
-    (message: MessageType, key) => ({
-      translation: forSourceLocale ? message.message || key : "",
-      ...message,
-    }),
-    R.pick(newKeys, nextCatalog)
+  // `translation` is added last, so a message keeps the same key order once it
+  // is merged from the previous catalog on the next extract
+  const newMessages: CatalogType = Object.fromEntries(
+    newKeys.map((key) => [
+      key,
+      {
+        ...nextCatalog[key],
+        translation: forSourceLocale ? nextCatalog[key]!.message || key : "",
+      },
+    ]),
   )
 
   // Merge translations from previous catalog
-  const mergedMessages = mergeKeys.map((key) => {
-    const updateFromDefaults =
-      forSourceLocale &&
-      (prevCatalog[key].translation === prevCatalog[key].message ||
-        options.overwrite)
+  const mergedMessages = Object.fromEntries(
+    mergeKeys.map((key) => {
+      const updateFromDefaults =
+        forSourceLocale &&
+        (prevCatalog[key]!.translation === prevCatalog[key]!.message ||
+          options.overwrite)
 
-    const translation = updateFromDefaults
-      ? nextCatalog[key].message || key
-      : prevCatalog[key].translation
+      const translation = updateFromDefaults
+        ? nextCatalog[key]!.message || key
+        : prevCatalog[key]!.translation
 
-    return {
-      [key]: {
-        translation,
-        ...R.omit(["obsolete, translation"], nextCatalog[key]),
-      },
-    }
-  })
+      const { extra } = prevCatalog[key]!
+
+      return [key, { ...nextCatalog[key], extra, translation }]
+    }),
+  )
 
   // Mark all remaining translations as obsolete
   // Only if *options.files* is not provided
-  const obsoleteMessages = obsoleteKeys.map((key) => ({
-    [key]: {
-      ...prevCatalog[key],
-      ...(!options.files && { obsolete: true }),
-    },
-  }))
+  const obsoleteMessages = Object.fromEntries(
+    obsoleteKeys.map((key) => [
+      key,
+      {
+        ...prevCatalog![key],
+        ...(options.files ? {} : { obsolete: true }),
+      },
+    ]),
+  )
 
-  return R.mergeAll([newMessages, ...mergedMessages, ...obsoleteMessages])
+  return { ...newMessages, ...mergedMessages, ...obsoleteMessages }
 }

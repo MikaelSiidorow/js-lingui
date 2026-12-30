@@ -1,12 +1,10 @@
 {
   "name": "@lingui/remote-loader",
   "version": "3.11.0",
+  "type": "commonjs",
   "sideEffects": false,
   "private": true,
   "description": "Load remotely your translations",
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.mjs",
-  "types": "./dist/index.d.ts",
   "author": {
     "name": "Sergio Moreno",
     "email": "sergiomorenoalbert@gmail.com"
@@ -23,18 +21,19 @@
     "messageformat"
   ],
   "scripts": {
-    "build": "rimraf ./dist && unbuild",
-    "stub": "unbuild --stub"
+    "build": "unbuild"
   },
+  "homepage": "https://lingui.dev",
   "repository": {
     "type": "git",
-    "url": "https://github.com/lingui/js-lingui.git"
+    "url": "git+https://github.com/lingui/js-lingui.git",
+    "directory": "packages/remote-loader"
   },
   "bugs": {
     "url": "https://github.com/lingui/js-lingui/issues"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.19.0"
   },
   "exports": {
     ".": {
@@ -49,11 +48,13 @@
     "dist/"
   ],
   "dependencies": {
-    "@lingui/core": "4.0.0",
-    "@lingui/message-utils": "4.0.0",
-    "ramda": "^0.27.1"
+    "@lingui/message-utils": "workspace:*"
   },
   "devDependencies": {
-    "unbuild": "2.0.0"
+    "typescript": "catalog:",
+    "unbuild": "catalog:"
+  },
+  "unbuild": {
+    "declaration": "node16"
   }
 }

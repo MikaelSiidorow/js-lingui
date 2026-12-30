@@ -1,3 +1,8 @@
+---
+title: ICU MessageFormat
+description: The ICU MessageFormat syntax Lingui uses for messages. Variables, plurals, select and ordinals explained with examples
+---
+
 # ICU MessageFormat
 
 ICU MessageFormat is a flexible and powerful syntax designed to express the grammatical nuances of different languages. Its flexibility ensures that your application can handle grammatical variations, making it essential for effective internationalization.
@@ -53,6 +58,28 @@ Example: `Attachment {name} saved`
                        two {#nd message}
                        few {#rd message}
                        other {#th message}}
+```
+
+### Custom formatters
+
+Arguments can also use formatters registered on the `i18n` instance with [`i18n.setFormatters`](/ref/core#i18n.setformatters). For example, a `list` formatter based on `Intl.ListFormat` formats an array of values, with an optional parameter for the list type:
+
+```icu-message-format
+Genres: {genres, list}
+Genres: {genres, list, disjunction}
+```
+
+With `genres` set to `["Rock", "Jazz", "Pop"]` in English, this gives "Genres: Rock, Jazz, and Pop" and "Genres: Rock, Jazz, or Pop".
+
+```ts
+import { i18n } from "@lingui/core";
+
+i18n.setFormatters({
+  list: (value, { locale, param }) =>
+    new Intl.ListFormat(locale, {
+      type: param === "disjunction" || param === "unit" ? param : "conjunction",
+    }).format(value as string[]),
+});
 ```
 
 ## See Also

@@ -17,6 +17,10 @@ The benefits of using macros:
 
 There are two types of macros: [Core Macros](#core-macros) (JS) and [React Macros](#react-macros) (JSX).
 
+:::tip No build step?
+Macros need a compiler plugin. If your code runs without a build step, for example in Node.js scripts, serverless functions or test runners, see the experimental [runtime macro](/ref/core#runtime-macro).
+:::
+
 ## Core Macros
 
 Core (JS) Macros can be used in any JavaScript context (e.g. outside JSX). All JS macros are transformed into a _Message Descriptor_ wrapped inside of [`i18n._`](/ref/core#i18n._) call:
@@ -29,7 +33,7 @@ t`Attachment ${name} saved`;
 
 import { i18n } from "@lingui/core";
 i18n._(
-  /*i18n*/ {
+  /** i18n */ {
     id: "nwR43V",
     message: "Attachment {name} saved",
     values: { name },
@@ -37,8 +41,8 @@ i18n._(
 );
 ```
 
-:::info `/*i18n*/` comment
-In the example above you may notice the `/*i18n*/` comment in the macro output. This comment tells the extract plugin that the following object should be collected into the message catalog.
+:::info `/** i18n */` comment
+In the example above you may notice the `/** i18n */` comment in the macro output. This comment tells the extract plugin that the following object should be collected into the message catalog.
 :::
 
 _Message Descriptor_ is an object with a message ID, default message and other parameters:
@@ -68,7 +72,7 @@ const message = t`Hello World`;
 
 import { i18n } from "@lingui/core";
 const message = i18n._(
-  /*i18n*/ {
+  /** i18n */ {
     id: "mY42CM",
     message: "Hello World",
   }
@@ -85,7 +89,7 @@ const message = t`My name is ${name}`;
 
 import { i18n } from "@lingui/core";
 const message = i18n._(
-  /*i18n*/ {
+  /** i18n */ {
     id: "mVmaLu",
     message: "My name is {name}",
     values: { name },
@@ -104,7 +108,7 @@ const message = t`Today is ${new Date()}`;
 import { i18n } from "@lingui/core";
 
 const message = i18n._(
-  /*i18n*/ {
+  /** i18n */ {
     id: "2aJT27",
     message: "Today is {0}",
     values: { 0: new Date() },
@@ -130,7 +134,7 @@ const message = t({
 
 import { i18n } from "@lingui/core";
 const message = i18n._(
-  /*i18n*/ {
+  /** i18n */ {
     id: "msg.hello",
     comment: "Greetings at the homepage",
     message: "Hello {name}",
@@ -152,7 +156,7 @@ const message = t({
 
 import { i18n } from "@lingui/core";
 const message = i18n._(
-  /*i18n*/ {
+  /** i18n */ {
     id: "msg.plural",
     message: "{value, plural, one {...} other {...}}",
     values: { value },
@@ -181,7 +185,7 @@ const message = plural(count, {
 
 import { i18n } from "@lingui/core";
 const message = i18n._(
-  /*i18n*/ {
+  /** i18n */ {
     id: "V/M0Vc",
     message: "{count, plural, one {# Book} other {# Books}}",
     values: { count },
@@ -206,7 +210,7 @@ const message = plural(count, {
 
 import { i18n } from "@lingui/core";
 const message = i18n._(
-  /*i18n*/ {
+  /** i18n */ {
     id: "CvuUwE",
     message: "{count, plural, one {{name} has # friend} other {{name} has # friends}}",
     values: { count, name },
@@ -234,7 +238,7 @@ const message = plural(numBooks, {
 
 import { i18n } from "@lingui/core";
 const message = i18n._(
-  /*i18n*/ {
+  /** i18n */ {
     id: "XnUh4j",
     message: `{numBooks, plural,
          one {{numArticles, plural,
@@ -292,7 +296,7 @@ const message = selectOrdinal(count, {
 
 import { i18n } from "@lingui/core";
 const message = i18n._(
-  /*i18n*/ {
+  /** i18n */ {
     id: "V8xI3w",
     message: "{count, selectOrdinal, one {#st} two {#nd} few {#rd} other {#th}}",
     values: { count },
@@ -341,7 +345,7 @@ const message = select(gender, {
 import { i18n } from "@lingui/core";
 
 const message = i18n._(
-  /*i18n*/ {
+  /** i18n */ {
     id: "VRptzI",
     message: "{gender, select, male {he} female {she} other {they}}",
     values: { gender },
@@ -368,7 +372,7 @@ const message = t({
 
 ### `defineMessage` / `msg` {#definemessage}
 
-The `defineMessage` (alias: `msg`) macro allows to define a message for later use. It has the same signature as `t` and returns a `MessageDescriptor` that you can pass to `i18n._` to get a translated string at any time later. This is useful for [Lazy Translations](/guides/lazy-translations).
+The `defineMessage` (alias: `msg`) macro allows to define a message for later use. It has the same signature as `t` and returns a `MessageDescriptor` that you can pass to `i18n.t` to get a translated string at any time later. This is useful for [Lazy Translations](/guides/lazy-translations).
 
 In other words, `t` returns a translated string at the time when it's called, while `msg` returns a `MessageDescriptor` that can produce translated strings later:
 
@@ -380,19 +384,19 @@ import { defineMessage } from "@lingui/core/macro";
 const message = defineMessage`Hello World`;
 
 // use it later
-i18n._(message);
+i18n.t(message);
 
 // ↓ ↓ ↓ ↓ ↓ ↓
 
 import { i18n } from "@lingui/core";
 
-const message = /*i18n*/ {
+const message = /** i18n */ {
   id: "mY42CM",
   message: "Hello World",
 };
 
 // use it later
-i18n._(message);
+i18n.t(message);
 ```
 
 You can also use a shorter alias of the `defineMessage` macro:
@@ -403,7 +407,7 @@ const message = msg`Hello World`;
 
 // ↓ ↓ ↓ ↓ ↓ ↓
 
-const message = /*i18n*/ {
+const message = /** i18n */ {
   id: "mY42CM",
   message: "Hello World",
 };
@@ -431,7 +435,7 @@ const message = defineMessage({
 
 // ↓ ↓ ↓ ↓ ↓ ↓
 
-const message = /*i18n*/ {
+const message = /** i18n */ {
   id: "Navigation / About",
   message: "About us",
 };
@@ -448,7 +452,7 @@ const message = defineMessage({
 
 // ↓ ↓ ↓ ↓ ↓ ↓
 
-const message = /*i18n*/ {
+const message = /** i18n */ {
   id: "dgJjNB",
   message: "Welcome, {name}",
   values: {
@@ -468,7 +472,7 @@ const message = defineMessage({
 
 // ↓ ↓ ↓ ↓ ↓ ↓
 
-const message = /*i18n*/ {
+const message = /** i18n */ {
   id: "+mNwru",
   comment: "Link in navigation pointing to About page",
   message: "About us",
@@ -490,7 +494,7 @@ const message = defineMessage({
 // process.env.NODE_ENV === "production"
 // ↓ ↓ ↓ ↓ ↓ ↓
 
-const message = /*i18n*/ {
+const message = /** i18n */ {
   id: "msg.navigation.about",
 };
 ```
@@ -498,6 +502,167 @@ const message = /*i18n*/ {
 `message` and `comment` are used in message catalogs only. `context` is used only for generating ID and is stripped from the output.
 
 :::
+
+### `ph`
+
+The `ph` macro is used to provide explicit labels for placeholders. By default, only simple variables are referenced by name in transformed messages. Complex expressions (like function calls) are referenced by numeric index (`{0}`, `{1}`), which provides little context for translators.
+
+The `ph` macro solves this by letting you assign meaningful names to any expression. See [Translator-friendly Messages](/guides/translator-friendly-messages#name-your-placeholders) for guidance on when to use it:
+
+```js
+import { t, ph } from "@lingui/core/macro";
+
+// Without ph(): "Hello {0}"
+t`Hello ${getUserName()}`;
+
+// With ph(): "Hello {name}"
+t`Hello ${ph({ name: getUserName() })}`;
+```
+
+It works by taking an object with a single property, where the key becomes the placeholder name and the value is the expression:
+
+```js
+import { t, ph } from "@lingui/core/macro";
+const message = t`Hello ${ph({ name: getUserName() })}`;
+
+// ↓ ↓ ↓ ↓ ↓ ↓
+
+import { i18n } from "@lingui/core";
+const message = i18n._(
+  /** i18n */ {
+    id: "OUzSsf",
+    message: "Hello {name}",
+    values: { name: getUserName() },
+  }
+);
+```
+
+The `ph` macro can be used with any other macro that accepts expressions, including [`plural`](#plural), [`select`](#select), and JSX macros like [`Trans`](#trans):
+
+```jsx
+import { Trans } from "@lingui/react/macro";
+import { ph } from "@lingui/core/macro";
+
+<Trans>Welcome back, {ph({ username: getUser().name })}!</Trans>;
+
+// ↓ ↓ ↓ ↓ ↓ ↓
+
+import { Trans } from "@lingui/react";
+<Trans id={"Z5GF+g"} message="Welcome back, {username}!" values={{ username: getUser().name }} />;
+```
+
+### `lingui-set` / `lingui-reset` Comment Directives {#lingui-directive}
+
+Instead of passing `context` and/or `comment` to every macro call, you can use the `lingui-set` and `lingui-reset` comment directives to set these values for all subsequent macros in the same file (or until the next directive resets/overrides them). See [Translator-friendly Messages](/guides/translator-friendly-messages#set-context-once-per-file) for typical use cases.
+
+- **`lingui-set`**: Sets the specified parameters for all subsequent macros. Requires at least one parameter.
+- **`lingui-reset`**: Clears all previously set parameters. Also accepts new parameters to set like `lingui-set`.
+
+The directive is placed in a comment directly above (or anywhere before) the macro calls it should affect:
+
+```js
+import { t } from "@lingui/core/macro";
+
+// lingui-set context="homepage"
+const msg1 = t`Welcome`;
+const msg2 = t`Sign up`;
+```
+
+Both `msg1` and `msg2` will have `context` set to `"homepage"`.
+
+:::tip
+A directive that is never reset applies to every macro that follows it in the file, including messages added later. You can enforce that each `lingui-set` is closed with a `lingui-reset` using the Lingui [ESLint Plugin](/ref/eslint-plugin) rule [`require-directive-reset`](https://github.com/lingui/eslint-plugin/blob/main/docs/rules/require-directive-reset.md).
+:::
+
+#### Supported Params
+
+| Param      | Example                     | Description                                                                                                                                                                 |
+| ---------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `context`  | `context="homepage"`        | Sets the [context](/guides/explicit-vs-generated-ids#context) for ID generation                                                                                             |
+| `comment`  | `comment="translator note"` | Sets the [comment](#comment) for translators                                                                                                                                |
+| `idPrefix` | `idPrefix="module."`        | Prefixes explicit `id` values (does not affect generated IDs). If `macro.idPrefixLeader` is specified in the lingui config, only IDs starting with the leader are prefixed. |
+
+#### Syntax
+
+Both line comments and block comments are supported:
+
+```js
+// lingui-set context="homepage"
+/* lingui-set context="homepage" comment="note" */
+// lingui-reset
+/* lingui-reset context="new context" */
+```
+
+Params use the `key="value"` syntax. Values must be wrapped in double quotes.
+
+#### Merging and Scoping
+
+Directives are **file-scoped**. Each directive merges its values with values from previous directives. This allows you to set a base context at the top of a file and add or override specific values later:
+
+```js
+import { t } from "@lingui/core/macro";
+
+// lingui-set context="settings" comment="Settings page"
+const msg1 = t`Save`;
+
+// lingui-set comment="Updated note"
+const msg2 = t`Cancel`; // context="settings", comment="Updated note"
+```
+
+#### Unsetting a Value
+
+Setting a param to an empty string unsets that specific value, without affecting other inherited values:
+
+```js
+import { t } from "@lingui/core/macro";
+
+// lingui-set context="settings" comment="note"
+const msg1 = t`Save`; // context="settings", comment="note"
+
+// lingui-set context=""
+const msg2 = t`Cancel`; // comment="note" (context is removed)
+```
+
+#### Resetting Prior Values
+
+The `lingui-reset` directive clears **all** inherited values. You can combine it with new values to immediately set a new context:
+
+```js
+import { t } from "@lingui/core/macro";
+
+// lingui-set context="settings" comment="note"
+const msg1 = t`Save`;
+
+// lingui-reset
+const msg2 = t`Cancel`; // no context & no comment
+
+// lingui-reset context="new section"
+const msg3 = t`Delete`; // context="new section"
+```
+
+#### Explicit Values Override Directives
+
+Values passed directly to a macro always take precedence over directive values:
+
+```js
+import { t } from "@lingui/core/macro";
+
+// lingui-set context="directive ctx"
+const msg = t({ message: "Hello", context: "explicit ctx" });
+// → context will be "explicit ctx"
+```
+
+#### Usage with React (JSX) Macros
+
+The directive works with React macros too:
+
+```jsx
+import { Trans } from "@lingui/react/macro";
+
+{/* lingui-set idPrefix="homepage." context="homepage" */}
+<Trans>Welcome</Trans>
+<Trans id="copyright">Copyright</Trans>
+```
 
 ## React Macros
 
@@ -542,7 +707,11 @@ import { Trans } from "@lingui/react";
 
 #### `comment`
 
-Comment for translators to give them additional information about the message. It will be visible in the [TMS](/tools/introduction) if it is supported, and in the [catalog format](/ref/catalog-formats). It will be removed from production code.
+Comment for translators to give them additional information about the message. It will be visible in the [TMS](/tools/introduction) if it is supported, and in the [catalog format](/ref/catalog-formats). It will be removed from production code. See [Translator-friendly Messages](/guides/translator-friendly-messages#explain-what-the-message-means) for what makes a useful comment.
+
+:::tip
+You can require every message to describe itself to translators with the Lingui [ESLint Plugin](/ref/eslint-plugin) rule [`require-comment`](https://github.com/lingui/eslint-plugin/blob/main/docs/rules/require-comment.md). It accepts a [`lingui-set comment="..."`](#lingui-directive) directive as well, which is the only option for tagged template literals such as `` t`Save` ``.
+:::
 
 #### `context`
 
@@ -583,6 +752,11 @@ Components and HTML tags are replaced by dummy indexed tags (`<0></0>`) which ha
 - Changing component props doesn't break translation.
 - The message is extracted as a whole sentence (this seems to be obvious, but most i18n libs simply split the message into pieces by tags and translate them separately).
 
+:::tip Named Tag Placeholders
+By default, tags are indexed numerically (`<0></0>`). To provide descriptive placeholder names for translators (e.g. `<link>docs</link>`), configure [`macro.jsxPlaceholderAttribute`](/ref/conf#macrojsxplaceholderattribute) or [`macro.jsxPlaceholderDefaults`](/ref/conf#macrojsxplaceholderdefaults).
+You can enforce named placeholders with the Lingui [ESLint Plugin](/ref/eslint-plugin) rule [`no-unnamed-tag-placeholders`](https://github.com/lingui/eslint-plugin/blob/main/docs/rules/no-unnamed-tag-placeholders.md).
+:::
+
 #### `render`
 
 Custom render callback to render translation. This prop is passed directly to the [`Trans`](/ref/react#trans) component from the [`@lingui/react`](/ref/react) package.
@@ -603,22 +777,23 @@ import { Trans } from "@lingui/react";
 
 Available Props:
 
-| Prop name   | Type           | Description                                                                                                                                             |
-| ----------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `other`     | string         | _(required)_ general _plural_ form                                                                                                                      |
-| `value`     | number         | _(required)_ Value is mapped to plural form below                                                                                                       |
-| `format`    | string\|Object | Number format passed as options to [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/NumberFormat) |
-| `offset`    | number         | Offset of value when calculating plural forms                                                                                                           |
-| `zero`      | string         | Form for empty `value`                                                                                                                                  |
-| `one`       | string         | _Singular_ form                                                                                                                                         |
-| `two`       | string         | _Dual_ form                                                                                                                                             |
-| `few`       | string         | _Paucal_ form                                                                                                                                           |
-| `many`      | string         | _Plural_ form                                                                                                                                           |
-| `_<number>` | string         | Exact match form, corresponds to `=N` rule                                                                                                              |
-| `id`        | string         | Custom message ID                                                                                                                                       |
-| `comment`   | string         | Comment for translators                                                                                                                                 |
-| `context`   | string         | Allows to extract the same messages with different IDs                                                                                                  |
-| `render`    | func           | Custom render callback to render translation                                                                                                            |
+| Prop name   | Type   | Description                                            |
+| ----------- | ------ | ------------------------------------------------------ |
+| `other`     | string | _(required)_ general _plural_ form                     |
+| `value`     | number | _(required)_ Value is mapped to plural form below      |
+| `offset`    | number | Offset of value when calculating plural forms          |
+| `zero`      | string | Form for empty `value`                                 |
+| `one`       | string | _Singular_ form                                        |
+| `two`       | string | _Dual_ form                                            |
+| `few`       | string | _Paucal_ form                                          |
+| `many`      | string | _Plural_ form                                          |
+| `_<number>` | string | Exact match form, corresponds to `=N` rule             |
+| `id`        | string | Custom message ID                                      |
+| `comment`   | string | Comment for translators                                |
+| `context`   | string | Allows to extract the same messages with different IDs |
+| `render`    | func   | Custom render callback to render translation           |
+
+`#` in a form is replaced with `value` (minus `offset`), formatted for the active locale with [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/NumberFormat): `1234.5` reads `1,234.5` in `en` and `1.234,5` in `de`.
 
 Exact matches in MessageFormat syntax are expressed as `=int` (e.g. `=0`), but in React this isn't a valid prop name. Therefore, exact matches are expressed as `_int` prop (e.g. `_0`). This is commonly used in combination with `offset` prop. `offset` affects only plural forms, not exact matches.
 
@@ -664,18 +839,17 @@ import { SelectOrdinal } from "@lingui/react/macro";
 
 Available Props:
 
-| Prop name   | Type           | Description                                                                                                                                             |
-| ----------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `value`     | number         | _(required)_ Value is mapped to plural form below                                                                                                       |
-| `other`     | string         | _(required)_ general _plural_ form                                                                                                                      |
-| `offset`    | number         | Offset of value for plural forms                                                                                                                        |
-| `zero`      | string         | Form for empty `value`                                                                                                                                  |
-| `one`       | string         | _Singular_ form                                                                                                                                         |
-| `two`       | string         | _Dual_ form                                                                                                                                             |
-| `few`       | string         | _Paucal_ form                                                                                                                                           |
-| `many`      | string         | _Plural_ form                                                                                                                                           |
-| `_<number>` | string         | Exact match form, correspond to `=N` rule. (e.g: `_0`, `_1`)                                                                                            |
-| `format`    | string\|Object | Number format passed as options to [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/NumberFormat) |
+| Prop name   | Type   | Description                                                  |
+| ----------- | ------ | ------------------------------------------------------------ |
+| `value`     | number | _(required)_ Value is mapped to plural form below            |
+| `other`     | string | _(required)_ general _plural_ form                           |
+| `offset`    | number | Offset of value for plural forms                             |
+| `zero`      | string | Form for empty `value`                                       |
+| `one`       | string | _Singular_ form                                              |
+| `two`       | string | _Dual_ form                                                  |
+| `few`       | string | _Paucal_ form                                                |
+| `many`      | string | _Plural_ form                                                |
+| `_<number>` | string | Exact match form, correspond to `=N` rule. (e.g: `_0`, `_1`) |
 
 ### `Select`
 
@@ -733,7 +907,7 @@ import { useLingui } from "@lingui/react";
 function MyComponent() {
   const { _ } = useLingui();
   const a = _(
-    /*i18n*/
+    /** i18n */
     {
       id: "xeiujy",
       message: "Text",
@@ -741,10 +915,6 @@ function MyComponent() {
   );
 }
 ```
-
-:::caution
-The `useLingui` React macro is available from **Lingui v5**.
-:::
 
 ## Important Notes
 
@@ -783,7 +953,7 @@ import { msg } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 
 export function showAlert(i18n) {
-  alert(i18n._(msg`...`));
+  alert(i18n.t(msg`...`));
 }
 
 function MyComponent() {
@@ -805,7 +975,7 @@ t`Refresh inbox`;
 // ↓ ↓ ↓ ↓ ↓ ↓
 
 i18n._(
-  /*i18n*/ {
+  /** i18n */ {
     id: "EsCV2T",
     message: "Refresh inbox",
   }
@@ -818,7 +988,7 @@ customI18n._(msg(`Refresh inbox`));
 // ↓ ↓ ↓ ↓ ↓ ↓
 
 customI18n._(
-  /*i18n*/ {
+  /** i18n */ {
     id: "EsCV2T",
     message: "Refresh inbox",
   }
@@ -831,7 +1001,7 @@ t(customI18n)`Attachment ${name} saved`;
 // ↓ ↓ ↓ ↓ ↓ ↓
 
 customI18n._(
-  /*i18n*/ {
+  /** i18n */ {
     id: "nwR43V",
     message: "Attachment {name} saved",
     values: { name },
@@ -848,7 +1018,7 @@ plural(count, {
 // ↓ ↓ ↓ ↓ ↓ ↓
 
 i18n._(
-  /*i18n*/ {
+  /** i18n */ {
     id: "4w2nim",
     message: "{count, plural, one {# Message} other {# Messages}}",
     values: { count },
@@ -865,7 +1035,7 @@ t({
 // ↓ ↓ ↓ ↓ ↓ ↓
 
 i18n._(
-  /*i18n*/ {
+  /** i18n */ {
     id: "msg.refresh",
     message: "Refresh inbox",
   }
@@ -877,7 +1047,7 @@ const msg = defineMessage`Refresh inbox`;
 
 // ↓ ↓ ↓ ↓ ↓ ↓
 
-const msg = /*i18n*/ {
+const msg = /** i18n */ {
   id: "EsCV2T",
   message: "Refresh inbox",
 };
@@ -891,7 +1061,7 @@ const msg = defineMessage({
 
 // ↓ ↓ ↓ ↓ ↓ ↓
 
-const msg = /*i18n*/ {
+const msg = /** i18n */ {
   id: "msg.refresh",
   message: "Refresh inbox",
 };
@@ -908,7 +1078,7 @@ const msg = defineMessage({
 
 // ↓ ↓ ↓ ↓ ↓ ↓
 
-const msg = /*i18n*/ {
+const msg = /** i18n */ {
   id: "msg.plural",
   message: "{count, plural, one {# Message} other {# Messages}}",
   values: { count },

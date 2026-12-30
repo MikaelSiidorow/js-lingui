@@ -10,8 +10,6 @@ The following reference covers all supported configuration options in Lingui. To
 By default, Lingui looks for the configuration in the following locations:
 
 - `lingui.config.js` or `lingui.config.ts` file exporting a configuration object (recommended).
-- `.linguirc` file in JSON format.
-- `lingui` section in `package.json`.
 
 You can also define the environment variable `LINGUI_CONFIG` with the path to your config file.
 
@@ -170,7 +168,7 @@ The locale tags used in the project. The [`extract`](/ref/cli#extract) and [`com
 
 Default value: `{}`
 
-Translations from `fallbackLocales` are used if the translation for the given locale is missing. It uses [CLDR Parent Locales](https://github.com/unicode-cldr/cldr-core/blob/master/supplemental/parentLocales.json) by default, unless you override it with a `false` to use the default message or message ID instead:
+Translations from `fallbackLocales` are used if the translation for the given locale is missing. It uses [CLDR Parent Locales](https://github.com/unicode-org/cldr-json/blob/main/cldr-json/cldr-core/supplemental/parentLocales.json) by default, unless you override it with a `false` to use the default message or message ID instead:
 
 ```json
 {
@@ -203,6 +201,8 @@ it's also possible to configure a `default` fallback locale for all locales:
 }
 ```
 
+`fallbackLocales` is applied while catalogs are compiled; it does not map a locale detected in the browser, for example `es-MX` from `navigator.language`, to a catalog your application ships.
+
 ## sourceLocale
 
 Default value: `""`
@@ -216,6 +216,59 @@ The main difference between `sourceLocale` and [`fallbackLocales`](#fallbackloca
 Default value: `""`
 
 Locale used for pseudolocalization. For example, when you set `pseudoLocale: "en"`, all messages in the `en` catalog will be pseudo-localized. The locale must be included in the `locales` config.
+
+It can be provided as a string (deprecated), an object to additionally configure the underlying [`pseudolocale`](https://github.com/MartinCerny-awin/pseudolocale) library, or an array of objects to define multiple pseudolocales with different parameters. The token delimiter is managed internally by Lingui (to keep HTML tags, ICU macros and variables intact) and therefore cannot be configured.
+
+:::caution
+The string form (`pseudoLocale: "pseudo"`) is deprecated and will be removed in a future major release. Use the object form (`pseudoLocale: { locale: "pseudo" }`) or an array of objects instead.
+:::
+
+| Option            | Type      | Default     | Description                                                                                         |
+| ----------------- | --------- | ----------- | --------------------------------------------------------------------------------------------------- |
+| `locale`          | `string`  | —           | Locale used for pseudolocalization (required in the object form)                                    |
+| `prepend`         | `string`  | `""`        | String prepended to the beginning of every pseudo-localized message                                 |
+| `append`          | `string`  | `""`        | String appended to the end of every pseudo-localized message                                        |
+| `extend`          | `number`  | `0`         | Extends the width of the string by the given percentage (e.g. `0.3` adds 30%)                       |
+| `extendCharacter` | `string`  | `" "`       | Character used to pad messages when `extend` is set                                                 |
+| `override`        | `string`  | `undefined` | Replaces every (non-token) character with the given one. Handy to quickly spot untranslated strings |
+| `rightToLeft`     | `boolean` | `false`     | Emulates right-to-left languages by inserting Unicode RTL override marks                            |
+
+```ts title="lingui.config.{js,ts}"
+import { defineConfig } from "@lingui/cli";
+
+// Simple form
+export default defineConfig({
+  locales: ["en", "pseudo"],
+  sourceLocale: "en",
+  pseudoLocale: "pseudo",
+  catalogs: [],
+});
+
+// Extended form
+export default defineConfig({
+  locales: ["en", "pseudo"],
+  sourceLocale: "en",
+  pseudoLocale: {
+    locale: "pseudo",
+    prepend: "⟦ ",
+    append: " ⟧",
+    extend: 0.4,
+    extendCharacter: ".",
+  },
+  catalogs: [],
+});
+
+// Multiple pseudolocales
+export default defineConfig({
+  locales: ["en", "pseudo-en", "pseudo-ar"],
+  sourceLocale: "en",
+  pseudoLocale: [
+    { locale: "pseudo-en", prepend: "⟦ ", append: " ⟧", extend: 0.4 },
+    { locale: "pseudo-ar", rightToLeft: true },
+  ],
+  catalogs: [],
+});
+```
 
 Read more about [Pseudolocalization](/guides/pseudolocalization).
 
@@ -298,8 +351,8 @@ Use ES6 named export + `.ts` file with an additional `{compiledFile}.d.ts` file:
 /* eslint-disable */export const messages = {"..."}
 ```
 
-```js
-import { Messages } from '@lingui/core';
+```ts
+import { Messages } from "@lingui/core";
 declare const messages: Messages;
 export { messages };
 ```
@@ -320,9 +373,39 @@ For example, setting [`compileNamespace`](#compilenamespace) to `window.i18n` cr
 /* eslint-disable */window.i18n={messages: {"..."}}
 ```
 
+## descriptorFields
+
+Default value: `auto`
+
+Controls which descriptor fields the macro compiler preserves in the transformed code. Macro plugins read this when they are not given their own `descriptorFields` option, so a single setting here applies to every transpiler instead of having to be repeated in each plugin's options.
+
+- `auto`: In production (`NODE_ENV === "production"`), keeps only the `id`. Otherwise, behaves like `all`.
+- `all`: Keeps every field: `id`, `message`, `context`, and `comment`. Used by the Lingui CLI during extraction.
+- `id-only`: Strips everything except the `id`. Most optimized for production.
+- `message`: Keeps `id`, `message`, and `context` (but not `comment`). Use when you need runtime access to message and context.
+
+```js
+export default {
+  locales: ["en"],
+  descriptorFields: "id-only",
+};
+```
+
 ## extractorParserOptions
 
-Default value: `{}`
+:::note
+This option is deprecated. If you want to change parser options, pass it directly to extractor implementation
+
+```ts
+import { createBabelExtractor } from "@lingui/cli/api/extractors/babel";
+
+export default {
+  // [...]
+  extractors: [createBabelExtractor({ parserOptions: { tsExperimentalDecorators: true } })],
+};
+```
+
+:::
 
 Specify additional options used to parse source files when extracting messages.
 
@@ -410,6 +493,33 @@ Sort by the message ID, `js-lingui-id` will be used if no custom id provided.
 
 Sort by message origin (e.g. `App.js:3`)
 
+#### Custom Function
+
+You can provide custom sort function:
+
+```ts
+export default defineConfig({
+  // [...]
+  orderBy: (a, b) => {
+    /* `a` and `b` has a shape
+     * {
+     *   messageId: string
+     *   entry: ExtractedMessageType
+     * }
+     */
+    const aIsGlobal = a.messageId.startsWith("global.");
+    const bIsGlobal = b.messageId.startsWith("global.");
+
+    // Put `global.*` entries first
+    if (aIsGlobal && !bIsGlobal) return -1;
+    if (!aIsGlobal && bIsGlobal) return 1;
+
+    // Otherwise, sort alphabetically
+    return a.messageId.localeCompare(b.messageId);
+  },
+});
+```
+
 ## rootDir
 
 Default: The root of the directory containing your Lingui configuration file or the `package.json`.
@@ -479,4 +589,202 @@ Extractors it's the way to customize which extractor you want for your codebase.
 }
 ```
 
-See the [Custom Extractor](/guides/custom-extractor) guide for instructions on creating your own extractor.
+See the [Custom Extractor](/guides/custom-extractor) guide for instructions on creating your own extractor, or use the [native extractor](/guides/custom-extractor#native-extractor) to extract without Babel.
+
+## macro.corePackage
+
+Default value: `["@lingui/macro", "@lingui/core/macro"]`
+
+Allows customizing the Core Macro package name that the Lingui macro detects.
+
+```js
+// lingui.config
+{
+  macro: {
+    corePackage: ["@lingui/myMacro"],
+  }
+}
+
+// app.tsx
+import { msg } from "@lingui/myMacro";
+
+msg`Hello`; // <-- would be correctly picked up by macro
+```
+
+This setting mostly useful for external framework integrations.
+
+## macro.jsxPackage
+
+Default value: `["@lingui/macro", "@lingui/react/macro"]`
+
+Allows customizing the JSX Macro package name that the Lingui macro detects.
+
+```jsx
+// lingui.config
+{
+  macro: {
+    jsxPackage: ["@lingui/myMacro"],
+  }
+}
+
+// app.tsx
+import { Trans } from "@lingui/myMacro";
+
+<Trans>Hello</Trans>; // <-- would be correctly picked up by macro
+```
+
+This setting mostly useful for external framework integrations.
+
+## macro.jsxPlaceholderAttribute
+
+Default value: `undefined`
+
+The JSX attribute name used to assign explicit placeholder names to JSX elements inside `<Trans>`. When set, the macro reads this attribute from JSX elements to use as the placeholder name in the message string, and strips the attribute from the output.
+
+```jsx
+// lingui.config
+{
+  macro: {
+    jsxPlaceholderAttribute: "_t",
+  }
+}
+
+// source
+<Trans>
+  Click <a _t="link" href="/">here</a>
+</Trans>;
+
+// extracted message: "Click <link>here</link>"
+```
+
+Without this option, JSX elements are assigned auto-generated numeric placeholders (e.g. `<0>here</0>`), which are less readable for translators and may cause issues if the element order changes.
+
+:::note TypeScript Usage
+In React/TypeScript projects, you need to declare the custom attribute so that TypeScript doesn't report an error. Add the following to a `.d.ts` file included in your project:
+
+```ts
+import "react";
+
+declare module "react" {
+  interface Attributes {
+    _t?: string; // replace with your `jsxPlaceholderAttribute` value
+  }
+}
+```
+
+:::
+
+## macro.jsxPlaceholderDefaults
+
+Default value: `undefined`
+
+A mapping of JSX element tag names to default placeholder names. When a JSX element inside `<Trans>` matches a key in this map and does not have an explicit placeholder attribute (see [`macro.jsxPlaceholderAttribute`](#macrojsxplaceholderattribute)), the corresponding value is used as the placeholder name.
+
+```jsx
+// lingui.config
+{
+  macro: {
+    jsxPlaceholderAttribute: "_t",
+    jsxPlaceholderDefaults: {
+      a: "link",
+      em: "emphasis",
+      strong: "bold",
+    },
+  }
+}
+
+// source
+<Trans>
+  Click <a href="/">here</a> and <em>this</em>
+</Trans>;
+
+// extracted message: "Click <link>here</link> and <emphasis>this</emphasis>"
+```
+
+Explicit attributes (via `jsxPlaceholderAttribute`) take priority over defaults.
+
+:::caution One Name per Distinct Element
+A placeholder name can be used only once per message. If two elements in the same `<Trans>` resolve to the same name but differ in tag or props, for example two `<a>` elements with different `href` values both mapped to `link`, the macro throws an error instead of numbering them (`<link1>`, `<link2>`). Give at least one of them an explicit name via `jsxPlaceholderAttribute`:
+
+```jsx
+<Trans>
+  Read the{" "}
+  <a _t="docs" href="/docs">
+    docs
+  </a>{" "}
+  or the{" "}
+  <a _t="faq" href="/faq">
+    FAQ
+  </a>
+  .
+</Trans>
+
+// extracted message: "Read the <docs>docs</docs> or the <faq>FAQ</faq>."
+```
+
+Identical elements, such as two `<br />` with no props, share a single placeholder without error.
+:::
+
+See [Translator-friendly Messages](/guides/translator-friendly-messages#name-your-tags) for when and why to name tags.
+
+:::tip Enforce Named Placeholders with ESLint
+You can enforce that all JSX tags in `<Trans>` have named placeholders across your codebase using the Lingui [ESLint Plugin](/ref/eslint-plugin) rule [`no-unnamed-tag-placeholders`](https://github.com/lingui/eslint-plugin/blob/main/docs/rules/no-unnamed-tag-placeholders.md).
+:::
+
+## macro.idPrefixLeader
+
+Default value: `undefined`
+
+If defined, the `/* lingui-set idPrefix="..." */`) directive will only prepend `idPrefix` to explicit IDs that start with this leader string. This allows you to selectively apply prefixes to specific IDs while leaving others untouched. The leader string is **kept** in the final ID.
+
+```js
+// lingui.config
+export default {
+  macro: {
+    idPrefixLeader: ".",
+  },
+};
+```
+
+```jsx
+// source
+import { Trans } from "@lingui/react/macro"
+
+// lingui-set idPrefix="myPrefix"
+<Trans id=".withPrefix">With prefix</Trans> // id="myPrefix.withPrefix"
+<Trans id="unprefixed">Unprefixed</Trans> // id="unprefixed"
+```
+
+## macro.jsxRuntime
+
+Default value: `undefined`
+
+Controls which JSX runtime semantics the Lingui JSX macro emit. Accepts `"react"`, `"solid"` or `"vue"`.
+
+```ts
+// lingui.config
+{
+  macro: {
+    jsxRuntime: "solid";
+  }
+}
+```
+
+## experimental.runtimeMacro
+
+Default value: `false`
+
+:::caution Experimental
+This option is experimental and may change in a minor release.
+:::
+
+Extracts messages defined with the [runtime macro](/ref/core#runtime-macro) (imports from `@lingui/core/runtime-macro`) to your catalogs.
+
+```js
+// lingui.config
+{
+  experimental: {
+    runtimeMacro: true,
+  }
+}
+```

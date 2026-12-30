@@ -1,38 +1,44 @@
+import '../../styles/globals.css'
+import { PropsWithChildren } from 'react'
+import { msg } from '@lingui/core/macro'
 import linguiConfig from '../../../lingui.config'
-import { allMessages, getI18nInstance } from '../../appRouterI18n'
+import { initLingui } from '../../initLingui'
 import { LinguiClientProvider } from '../../components/LinguiClientProvider'
-import { PageLangParam, withLinguiLayout } from '../../withLingui'
-import React from 'react'
-import { t } from '@lingui/macro'
+import { Switcher } from '../../components/Switcher'
 
+// Pre-render every page in every supported locale at build time.
 export async function generateStaticParams() {
   return linguiConfig.locales.map((lang) => ({ lang }))
 }
 
-export function generateMetadata({ params }: PageLangParam) {
-  const i18n = getI18nInstance(params.lang)
+export async function generateMetadata() {
+  const i18n = await initLingui()
 
   return {
-    title: t(i18n)`Translation Demo`
+    title: i18n._(msg`Translation Demo`)
   }
 }
 
-export default withLinguiLayout(function RootLayout({
-  children,
-  params: { lang }
-}) {
+export default async function RootLayout({ children }: PropsWithChildren) {
+  const i18n = await initLingui()
+
   return (
-    <html lang={lang}>
-      <body className="bg-background text-foreground">
-        <main className="min-h-screen flex flex-col">
-          <LinguiClientProvider
-            initialLocale={lang}
-            initialMessages={allMessages[lang]!}
-          >
-            {children}
-          </LinguiClientProvider>
-        </main>
+    <html lang={i18n.locale}>
+      <body>
+        {/*
+          The I18n instance can't be serialized and sent to the browser, so the
+          client gets the active locale and its messages and builds its own one.
+        */}
+        <LinguiClientProvider
+          initialLocale={i18n.locale}
+          initialMessages={i18n.messages}
+        >
+          <header>
+            <Switcher />
+          </header>
+          {children}
+        </LinguiClientProvider>
       </body>
     </html>
   )
-})
+}

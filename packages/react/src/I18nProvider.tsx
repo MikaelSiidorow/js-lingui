@@ -1,26 +1,34 @@
-import React, { ComponentType, FunctionComponent } from "react"
+import { createContext, useContext, useMemo } from "react"
+import { useSyncExternalStore } from "use-sync-external-store/shim"
 import type { I18n } from "@lingui/core"
 import type { TransRenderProps } from "./TransNoContext"
+
+export type I18nDefaultComponent = React.ComponentType<TransRenderProps>
 
 export type I18nContext = {
   i18n: I18n
   _: I18n["_"]
-  defaultComponent?: ComponentType<TransRenderProps>
+  defaultComponent?: I18nDefaultComponent
 }
 
 export type I18nProviderProps = Omit<I18nContext, "_"> & {
   children?: React.ReactNode
 }
 
-export const LinguiContext = React.createContext<I18nContext | null>(null)
+export const LinguiContext = createContext<I18nContext | null>(null)
 
 export const useLinguiInternal = (devErrorMessage?: string): I18nContext => {
-  const context = React.useContext(LinguiContext)
+  const context = useContext(LinguiContext)
 
   if (process.env.NODE_ENV !== "production") {
     if (context == null) {
       throw new Error(
-        devErrorMessage ?? "useLingui hook was used without I18nProvider."
+        devErrorMessage ??
+          "useLingui hook was used without I18nProvider." +
+            "\n\nThis often happens when multiple instances of @lingui/react are installed " +
+            "(e.g. due to a version mismatch or misconfiguration in a monorepo). " +
+            "Verify you have only one version installed by running: " +
+            "npm ls @lingui/react (or pnpm why @lingui/react / yarn why @lingui/react).",
       )
     }
   }
@@ -31,33 +39,72 @@ export function useLingui(): I18nContext {
   return useLinguiInternal()
 }
 
-export const I18nProvider: FunctionComponent<I18nProviderProps> = ({
+/**
+ * We can't pass the `i18n` object directly through context, because even when
+ * locale or messages change, the i18n object keeps the same reference. Context
+ * providers compare reference identity, so we create a fresh wrapper object for
+ * each context update. See https://reactjs.org/docs/context.html#caveats.
+ *
+ * We wrap `i18n` in a Proxy to create a new reference on each context update.
+ * This ensures React correctly invalidates memoized values that depend on `i18n`.
+ */
+const getI18nContext = (
+  i18n: I18n,
+  defaultComponent?: I18nDefaultComponent,
+): I18nContext => ({
+  i18n: new Proxy(i18n, {}),
+  defaultComponent,
+  _: i18n.t.bind(i18n),
+})
+
+const createI18nStore = (
+  i18n: I18n,
+  defaultComponent?: I18nDefaultComponent,
+) => {
+  let latestLocale = i18n.locale
+  let latestChangeCount = i18n.changeCount
+  let context = getI18nContext(i18n, defaultComponent)
+
+  const updateContext = () => {
+    latestLocale = i18n.locale
+    latestChangeCount = i18n.changeCount
+    context = getI18nContext(i18n, defaultComponent)
+  }
+
+  const getSnapshot = () => {
+    if (
+      // Covers an i18n from another copy of @lingui/core without changeCount.
+      latestLocale !== i18n.locale ||
+      // Catches a change emitted before React subscribes after the first commit.
+      latestChangeCount !== i18n.changeCount
+    ) {
+      updateContext()
+    }
+
+    return context
+  }
+
+  const subscribe = (onStoreChange: () => void) =>
+    i18n.on("change", () => {
+      updateContext()
+      onStoreChange()
+    })
+
+  return {
+    getSnapshot,
+    subscribe,
+  }
+}
+
+export const I18nProvider = ({
   i18n,
   defaultComponent,
   children,
-}) => {
-  const latestKnownLocale = React.useRef<string | undefined>(i18n.locale)
-  /**
-   * We can't pass `i18n` object directly through context, because even when locale
-   * or messages are changed, i18n object is still the same. Context provider compares
-   * reference identity and suggested workaround is to create a wrapper object every time
-   * we need to trigger re-render. See https://reactjs.org/docs/context.html#caveats.
-   *
-   * Due to this effect we also pass `defaultComponent` in the same context, instead
-   * of creating a separate Provider/Consumer pair.
-   *
-   * We can't use useMemo hook either, because we want to recalculate value manually.
-   */
-  const makeContext = React.useCallback(
-    () => ({
-      i18n,
-      defaultComponent,
-      _: i18n.t.bind(i18n),
-    }),
-    [i18n, defaultComponent]
+}: I18nProviderProps) => {
+  const store = useMemo(
+    () => createI18nStore(i18n, defaultComponent),
+    [i18n, defaultComponent],
   )
-
-  const [context, setContext] = React.useState<I18nContext>(makeContext())
 
   /**
    * Subscribe for locale/message changes
@@ -66,28 +113,17 @@ export const I18nProvider: FunctionComponent<I18nProviderProps> = ({
    * data (active locale, catalogs). When new messages are loaded or locale is changed
    * we need to trigger re-rendering of LinguiContext.Consumers.
    */
-  React.useEffect(() => {
-    const updateContext = () => {
-      latestKnownLocale.current = i18n.locale
-      setContext(makeContext())
-    }
-    const unsubscribe = i18n.on("change", updateContext)
+  const context = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    store.getSnapshot,
+  )
 
-    /**
-     * unlikely, but if the locale changes before the onChange listener
-     * was added, we need to trigger a rerender
-     * */
-    if (latestKnownLocale.current !== i18n.locale) {
-      updateContext()
-    }
-    return unsubscribe
-  }, [i18n, makeContext])
-
-  if (!latestKnownLocale.current) {
+  if (!context.i18n.locale) {
     process.env.NODE_ENV === "development" &&
       console.log(
         "I18nProvider rendered `null`. A call to `i18n.activate` needs to happen in order for translations to be activated and for the I18nProvider to render." +
-          "This is not an error but an informational message logged only in development."
+          "This is not an error but an informational message logged only in development.",
       )
     return null
   }

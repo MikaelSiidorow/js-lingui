@@ -10,7 +10,7 @@ In this tutorial, we'll learn how to add internationalization (i18n) to an exist
 :::tip Example
 If you're looking for a working solution, check out the [Examples](/examples) page. It contains several sample projects with the complete setup using Lingui and React.
 
-It includes examples for _Create React App_, _React with Vite and Babel_, _React with Vite and SWC_, and more.
+It includes examples for _React with Vite and Babel_, _React with Vite and SWC_, and more.
 :::
 
 ## Installing Lingui
@@ -382,7 +382,11 @@ Any expressions are allowed, not just simple variables. The only difference is, 
   ```
 
 :::caution
-Try to keep your messages simple and avoid complex expressions. During extraction, these expressions will be replaced by placeholders, resulting in a lack of context for translators. There is also a special rule in Lingui [ESLint Plugin](/ref/eslint-plugin) to catch these cases: [`no-expression-in-message`](https://github.com/lingui/eslint-plugin/blob/main/docs/rules/no-expression-in-message.md).
+Try to keep your messages simple and avoid complex expressions. During extraction, these expressions will be replaced by positional placeholders such as `{0}`, resulting in a lack of context for translators. When you can't avoid an expression, give it a name with the [`ph`](/ref/macro#ph) macro: `` t`Hello ${ph({ name: user.name })}` `` is extracted as `Hello {name}`. There is also a special rule in Lingui [ESLint Plugin](/ref/eslint-plugin) to catch these cases: [`no-expression-in-message`](https://github.com/lingui/eslint-plugin/blob/main/docs/rules/no-expression-in-message.md).
+
+Similarly, to prevent numbered tag placeholders like `<0>` from depriving translators of context, use [named tag placeholders](/ref/conf#macrojsxplaceholderattribute) and enforce them with [`no-unnamed-tag-placeholders`](https://github.com/lingui/eslint-plugin/blob/main/docs/rules/no-unnamed-tag-placeholders.md).
+
+See [Translator-friendly Messages](/guides/translator-friendly-messages) for the complete set of practices.
 :::
 
 ### Dates and Numbers
@@ -393,27 +397,29 @@ Take a look at the message in the footer of our component. It is a bit special b
 <footer>Last login on {lastLogin.toLocaleDateString()}.</footer>
 ```
 
-Dates (as well as numbers) are formatted differently in different languages, but we don't have to do this manually. The heavy lifting is done by the [`Intl` object](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl), we'll just use the [`i18n.date()`](/ref/core#i18n.date) function.
+Dates (as well as numbers) are formatted differently in different languages, but we don't have to do this manually. The heavy lifting is done by the [`Intl` object](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl).
 
 The `i18n` object can be accessed with the [`useLingui`](/ref/react#uselingui) hook:
 
-```jsx title="src/Inbox.js" {4,9}
-import { useLingui } from "@lingui/react";
+```jsx title="src/Inbox.js" {4,5,9}
+import { useLingui, Trans } from "@lingui/react/macro";
+import { useMemo } from "react";
 
 export default function Inbox() {
   const { i18n } = useLingui();
+  const dateFormatter = useMemo(() => new Intl.DateTimeFormat(i18n.locale), [i18n.locale]);
 
   return (
     <div>
       <footer>
-        <Trans>Last login on {i18n.date(lastLogin)}.</Trans>
+        <Trans>Last login on {dateFormatter.format(lastLogin)}.</Trans>
       </footer>
     </div>
   );
 }
 ```
 
-This will format the date using the conventional format for the active language. To format numbers, use the [`i18n.number()`](/ref/core#i18n.number) function.
+This will format the date using the conventional format for the active language. To format numbers, use `Intl.NumberFormat` in a similar way.
 
 ### Message ID
 
@@ -645,12 +651,16 @@ export default function ImageWithCaption() {
 
 :::
 
+:::caution
+All Core Macros cannot be used at the module level. They must be used within a component or function. See the [Macros](/ref/macro#using-macros) documentation for more information.
+:::
+
 ## Review
 
 After all modifications, the final i18n-ready component looks like this:
 
 ```jsx title="src/Inbox.js"
-import React from "react";
+import React, { useMemo } from "react";
 import { Trans, Plural, useLingui } from "@lingui/react/macro";
 
 export default function Inbox() {
@@ -661,6 +671,8 @@ export default function Inbox() {
   const markAsRead = () => {
     alert(t`Marked as read.`);
   };
+
+  const dateFormatter = useMemo(() => new Intl.DateTimeFormat(i18n.locale), [i18n.locale]);
 
   return (
     <div>
@@ -685,7 +697,7 @@ export default function Inbox() {
       </p>
 
       <footer>
-        <Trans>Last login on {i18n.date(lastLogin)}.</Trans>
+        <Trans>Last login on {dateFormatter.format(lastLogin)}.</Trans>
       </footer>
     </div>
   );
@@ -696,6 +708,6 @@ That's it for this tutorial! For more details, see the reference documentation o
 
 ## See Also
 
-- [React Server Components Tutorial](/tutorials/react-rsc)
+- [Next.js App Router i18n Tutorial](/tutorials/react-rsc)
 - [React Native i18n Tutorial](/tutorials/react-native)
 - [`@lingui/react` Reference](/ref/react)

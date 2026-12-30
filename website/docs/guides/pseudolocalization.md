@@ -20,14 +20,35 @@ import { defineConfig } from "@lingui/cli";
 
 export default defineConfig({
   locales: ["en", "pseudo-LOCALE"],
-  pseudoLocale: "pseudo-LOCALE",
+  pseudoLocale: { locale: "pseudo-LOCALE" },
   fallbackLocales: {
     "pseudo-LOCALE": "en",
   },
 });
 ```
 
-The `pseudoLocale` option must be set to any string that matches a value in the [`locales`](/ref/conf#locales) configuration. If this is not set correctly, no folder or pseudolocalization will be created.
+To generate several pseudolocales at once, for example one left-to-right and one right-to-left, pass an array:
+
+```ts title="lingui.config.{ts,js}"
+import { defineConfig } from "@lingui/cli";
+
+export default defineConfig({
+  locales: ["en", "pseudo-LOCALE", "pseudo-RTL"],
+  pseudoLocale: [{ locale: "pseudo-LOCALE" }, { locale: "pseudo-RTL", rightToLeft: true }],
+  fallbackLocales: {
+    "pseudo-LOCALE": "en",
+    "pseudo-RTL": "en",
+  },
+});
+```
+
+The `pseudoLocale.locale` option must be set to any string that matches a value in the [`locales`](/ref/conf#locales) configuration. If this is not set correctly, no folder or pseudolocalization will be created.
+
+:::caution
+`pseudoLocale` also accepts a plain string (e.g. `pseudoLocale: "pseudo-LOCALE"`), but this form is deprecated and will be removed in a future major release. Use the object or array form instead.
+:::
+
+The object form also lets you configure the underlying pseudolocalization library (markers, string length, and more). You can also provide an array of objects to configure multiple pseudolocales with different options. See the [`pseudoLocale`](/ref/conf#pseudolocale) reference for all available options.
 
 If the `fallbackLocales` is configured, the pseudolocalization will be generated from the translated fallback locale instead.
 
@@ -41,7 +62,7 @@ Pseudolocalization is automatically generated during the [`compile`](/ref/cli#co
 
 You can switch your browser to a pseudolocale either by adjusting the browser settings or by using extensions. Extensions provide flexibility by allowing you to use any locale, while browser settings are usually limited to valid language tags (BCP 47).
 
-In such cases, the pseudolocale must be a standard locale that isn't already used in your application. For example, you could use `zu_ZA` (Zulu - South Africa).
+In such cases, the pseudolocale must be a standard locale that isn't already used in your application. For example, you could use `zu-ZA` (Zulu - South Africa).
 
 Chrome:
 

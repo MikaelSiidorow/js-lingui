@@ -1,15 +1,16 @@
-import R from "ramda"
 import pseudolocale from "pseudolocale"
+import type { PseudoLocaleOptions } from "@lingui/conf"
 
 const delimiter = "%&&&%"
 
 /**
  * Regex should match HTML tags
  * It was taken from https://haacked.com/archive/2004/10/25/usingregularexpressionstomatchhtml.aspx/
- * Example: https://regex101.com/r/bDHD9z/3
+ * Example: https://regex101.com/r/vf0O7o/1
+ * Tag names also allow `.` and `-` in between, as named placeholders do.
  */
 const HTMLRegex =
-  /<\/?\w+((\s+\w+(\s*=\s*(?:".*?"|'.*?'|[^'">\s]+))?)+\s*|\s*)\/?>/g
+  /<\/?[a-zA-Z0-9_](?:[\w.-]*\w)?((\s+\w+(\s*=\s*(?:".*?"|'.*?'|[^'">\s]+))?)+\s*|\s*)\/?>/g
 
 /**
  * Regex should match js-lingui Plurals, Select and SelectOrdinal  components
@@ -45,22 +46,19 @@ function addDelimitersVariables(message: string) {
   })
 }
 
-const addDelimiters = R.compose(
-  addDelimitersVariables,
-  addDelimitersMacro,
-  addDelimitersHTMLTags
-)
-
 function removeDelimiters(message: string) {
   return message.replace(new RegExp(delimiter, "g"), "")
 }
 
-export default function (message: string) {
-  message = addDelimiters(message)
+export default function (message: string, options: PseudoLocaleOptions = {}) {
+  message = addDelimitersHTMLTags(message)
+  message = addDelimitersMacro(message)
+  message = addDelimitersVariables(message)
   message = pseudolocale(message, {
-    delimiter,
     prepend: "",
     append: "",
+    ...options,
+    delimiter,
   })
 
   return removeDelimiters(message)

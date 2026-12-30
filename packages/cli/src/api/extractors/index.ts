@@ -1,26 +1,31 @@
 import fs from "fs/promises"
-import babel from "./babel"
+import { createBabelExtractor } from "./babel.js"
 import {
   ExtractedMessage,
   ExtractorType,
   LinguiConfigNormalized,
 } from "@lingui/conf"
 
-const DEFAULT_EXTRACTORS: ExtractorType[] = [babel]
-
-type ExtractOptions = {
-  extractors?: ExtractorType[]
+let defaultExtractor: ExtractorType
+function createDefaultExtractor(linguiConfig: LinguiConfigNormalized) {
+  if (!defaultExtractor) {
+    defaultExtractor = createBabelExtractor({
+      parserOptions: linguiConfig.extractorParserOptions,
+    })
+  }
+  return defaultExtractor
 }
 
 export default async function extract(
   filename: string,
   onMessageExtracted: (msg: ExtractedMessage) => void,
   linguiConfig: LinguiConfigNormalized,
-  options: ExtractOptions
 ): Promise<boolean> {
-  const extractorsToExtract = options.extractors ?? DEFAULT_EXTRACTORS
+  const extractorsToExtract = linguiConfig.extractors ?? [
+    createDefaultExtractor(linguiConfig),
+  ]
 
-  for (let ext of extractorsToExtract) {
+  for (const ext of extractorsToExtract) {
     if (!ext.match(filename)) continue
 
     try {

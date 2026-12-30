@@ -1,5 +1,5 @@
 import { ICUMessageFormat, Token } from "./icu"
-import { Identifier } from "@babel/types"
+import type { Identifier } from "./types"
 
 describe("ICU MessageFormat", function () {
   it("should collect text message", function () {
@@ -14,7 +14,7 @@ describe("ICU MessageFormat", function () {
       expect.objectContaining({
         message: "Hello World",
         values: {},
-      })
+      }),
     )
   })
 
@@ -43,7 +43,7 @@ describe("ICU MessageFormat", function () {
             name: "Joe",
           },
         },
-      })
+      }),
     )
   })
 })

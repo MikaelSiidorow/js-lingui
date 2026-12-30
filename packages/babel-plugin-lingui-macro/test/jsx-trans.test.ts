@@ -1,4 +1,5 @@
 import { macroTester } from "./macroTester"
+import { makeConfig } from "@lingui/conf"
 describe.skip("", () => {})
 
 macroTester({
@@ -63,6 +64,30 @@ macroTester({
       code: `
         import { Trans } from '@lingui/react/macro';
         <Trans>Hi {yourName}, my name is {myName}</Trans>;
+      `,
+    },
+    {
+      name: "Labeled expressions are supported",
+      code: `
+        import { Trans } from '@lingui/react/macro';
+        <Trans>Hi {{name: getUserName()}}, my name is {{myName: getMyName()}}</Trans>;
+      `,
+    },
+    {
+      name: "Labeled expressions with ph helper",
+      code: `
+        import { Trans } from '@lingui/react/macro';
+        import { ph } from '@lingui/core/macro';
+        <Trans>Hi {ph({name: getUserName()})}, my name is {ph({myName: getMyName()})}</Trans>;
+      `,
+    },
+    {
+      useTypescriptPreset: true,
+      name: "Labeled expressions with `as` expression",
+      code: `
+        import { Trans } from '@lingui/react/macro';
+        import { ph } from '@lingui/core/macro';
+        <Trans>Hi {{name: getUserName()} as any}, my name is {{myName: getMyName()} as any}</Trans>;
       `,
     },
     {
@@ -164,12 +189,12 @@ macroTester({
       `,
     },
     {
-      name: "stripMessageField option - message prop is removed if stripMessageField: true",
+      name: "descriptorFields: id-only - message prop is removed",
       macroOpts: {
-        stripMessageField: true,
+        descriptorFields: "id-only",
       },
       code: `
-      import { Trans } from '@lingui/macro';
+      import { Trans } from '@lingui/react/macro';
       <Trans id="msg.hello">Hello World</Trans>
     `,
     },
@@ -182,21 +207,21 @@ macroTester({
       `,
     },
     {
-      name: "Production - message prop is kept if stripMessageField: false",
+      name: "Production - message and context kept with descriptorFields: message",
       production: true,
       macroOpts: {
-        stripMessageField: false,
+        descriptorFields: "message",
       },
       code: `
-      import { Trans } from '@lingui/macro';
+      import { Trans } from '@lingui/react/macro';
       <Trans id="msg.hello" comment="Hello World">Hello World</Trans>
     `,
     },
     {
-      name: "Production - all props kept if extract: true",
+      name: "Production - all props kept with descriptorFields: all",
       production: true,
       macroOpts: {
-        extract: true,
+        descriptorFields: "all",
       },
       code: `
         import { Trans } from '@lingui/react/macro';
@@ -249,6 +274,14 @@ macroTester({
       `,
     },
     {
+      name: "Produce the same ID regardless of CRLF, LF, and CR line endings",
+      code:
+        'import { Trans } from "@lingui/react/macro";\n' +
+        "<Trans>\nhello\n</Trans>;\n" +
+        "<Trans>\r\nhello\r\n</Trans>;\n" +
+        "<Trans>\rhello\r</Trans>;\n",
+    },
+    {
       name: "Keep forced newlines",
       filename: "./jsx-keep-forced-newlines.js",
     },
@@ -278,6 +311,27 @@ macroTester({
       `,
     },
     {
+      name: "JSX comment should not affect expression index",
+      code: `
+        import { Trans } from '@lingui/react/macro';
+        // Without comment - expression gets index 0
+        <Trans>
+          Click here
+          <Link>
+            {getText()}
+          </Link>
+        </Trans>;
+        // With comment before expression - expression should STILL get index 0
+        <Trans>
+          Click here
+          <Link>
+            {/* @ts-expect-error */}
+            {getText()}
+          </Link>
+        </Trans>;
+      `,
+    },
+    {
       name: "Use decoded html entities",
       code: `
         import { Trans } from "@lingui/react/macro";
@@ -291,6 +345,107 @@ macroTester({
         import { Trans } from "@lingui/react/macro";
         type X = typeof Trans;
         const cmp = <Trans>Hello</Trans>
+      `,
+    },
+    {
+      name: "should respect runtimeConfigModule",
+      macroOpts: {
+        linguiConfig: makeConfig(
+          {
+            runtimeConfigModule: {
+              Trans: ["@my/lingui", "myTrans"],
+            },
+          },
+          { skipValidation: true },
+        ),
+      },
+      code: `
+        import { Trans } from '@lingui/react/macro';
+        <Trans>Hello World</Trans>;
+      `,
+    },
+    {
+      name: "should generate Solid components",
+      macroOpts: {
+        linguiConfig: makeConfig(
+          {
+            macro: {
+              jsxPackage: ["@lingui/solid/macro"],
+              jsxRuntime: "solid",
+            },
+            runtimeConfigModule: {
+              Trans: ["@lingui/solid", "Trans"],
+            },
+          },
+          { skipValidation: true },
+        ),
+      },
+      code: `
+        import { Trans } from '@lingui/solid/macro';
+        <Trans>Hello <a href="/docs">docs</a>.</Trans>;
+      `,
+    },
+    {
+      name: "should point non-JSX references of macro components to the runtime Trans",
+      macroOpts: {
+        linguiConfig: makeConfig(
+          {
+            macro: {
+              jsxPackage: ["@lingui/vue/macro"],
+              jsxRuntime: "vue",
+            },
+            runtimeConfigModule: {
+              Trans: ["@lingui/vue", "Trans"],
+              useLingui: ["@lingui/vue", "useLingui"],
+            },
+          },
+          { skipValidation: true },
+        ),
+      },
+      code: `
+        import { Trans, Plural, useLingui } from '@lingui/vue/macro';
+
+        // Vue SFC compiled in dev mode: bindings are returned to the template
+        export default {
+          setup() {
+            const { t } = useLingui();
+            const __returned__ = { Trans, Plural, t };
+            return __returned__;
+          },
+        };
+
+        // inline template (production): components referenced as values
+        createVNode(Trans, { id: "x" });
+        createVNode(Plural, { id: "y" });
+        <Trans>Hello World</Trans>;
+      `,
+    },
+    {
+      name: "should not point non-JSX references of macro components to the runtime Trans outside of the vue runtime",
+      code: `
+        import { Trans, Plural } from '@lingui/react/macro';
+
+        const T = Trans;
+        const P = Plural;
+        <Trans>Hello World</Trans>;
+      `,
+    },
+    {
+      name: "should detects macro imported from config.macro.jsxPackage",
+      macroOpts: {
+        linguiConfig: makeConfig(
+          {
+            macro: {
+              jsxPackage: ["@my-lingui/macro"],
+            },
+          },
+          { skipValidation: true },
+        ),
+      },
+      skipBabelMacroTest: true,
+      code: `
+        import { Trans } from '@my-lingui/macro';
+        <Trans>Hello World</Trans>;
       `,
     },
   ],

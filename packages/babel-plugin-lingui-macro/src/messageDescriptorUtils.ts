@@ -1,163 +1,247 @@
-import { ICUMessageFormat, Tokens, ParsedResult } from "./icu"
-import {
-  SourceLocation,
-  ObjectProperty,
-  ObjectExpression,
+import { ICUMessageFormat, ParsedResult, Tokens } from "./icu"
+import type {
+  BabelTypes,
   Expression,
-} from "@babel/types"
+  ObjectExpression,
+  ObjectProperty,
+  SourceLocation,
+} from "./types"
 import { EXTRACT_MARK, MsgDescriptorPropKey } from "./constants"
-import * as types from "@babel/types"
 import { generateMessageId } from "@lingui/message-utils/generateMessageId"
+import type { DirectiveValues } from "./linguiDirective"
 
 function buildICUFromTokens(tokens: Tokens) {
   const messageFormat = new ICUMessageFormat()
   return messageFormat.fromTokens(tokens)
 }
 
-type TextWithLoc = {
+export type TextWithLoc = {
   text: string
   loc?: SourceLocation
 }
 
+type MessageDescriptorElementTransforms = {
+  transformElement?: (value: Expression) => Expression
+}
+
 function isObjectProperty(
-  node: TextWithLoc | ObjectProperty
+  node: TextWithLoc | ObjectProperty,
 ): node is ObjectProperty {
   return "type" in node
 }
 
+/**
+ * The resolved mode after evaluating `"auto"` against the current environment.
+ *
+ * @see LinguiPluginOpts.descriptorFields
+ */
+export type ResolvedDescriptorFields = "all" | "id-only" | "message"
+
 export function createMessageDescriptorFromTokens(
+  types: BabelTypes,
   tokens: Tokens,
   oldLoc: SourceLocation,
-  stripNonEssentialProps: boolean,
-  stripMessageProp: boolean,
-  defaults: {
+  descriptorFields: ResolvedDescriptorFields,
+  defaults: DirectiveValues & {
     id?: TextWithLoc | ObjectProperty
-    context?: TextWithLoc | ObjectProperty
-    comment?: TextWithLoc | ObjectProperty
-  } = {}
-) {
+    idPrefixLeader?: string
+  } = {},
+  transforms: MessageDescriptorElementTransforms = {},
+): ObjectExpression {
+  const result = buildICUFromTokens(tokens)
+
+  if (result.elements && transforms.transformElement) {
+    result.elements = Object.fromEntries(
+      Object.entries(result.elements).map(([key, value]) => [
+        key,
+        transforms.transformElement(value),
+      ]),
+    )
+  }
+
   return createMessageDescriptor(
-    buildICUFromTokens(tokens),
+    types,
+    result,
     oldLoc,
-    stripNonEssentialProps,
-    stripMessageProp,
-    defaults
+    descriptorFields,
+    defaults,
   )
 }
 
 export function createMessageDescriptor(
+  types: BabelTypes,
   result: Partial<ParsedResult>,
   oldLoc: SourceLocation,
-  stripNonEssentialProps: boolean,
-  stripMessageProp: boolean,
-  defaults: {
+  descriptorFields: ResolvedDescriptorFields,
+  defaults: DirectiveValues & {
     id?: TextWithLoc | ObjectProperty
-    context?: TextWithLoc | ObjectProperty
-    comment?: TextWithLoc | ObjectProperty
-  } = {}
-) {
+    idPrefixLeader?: string
+  } = {},
+): ObjectExpression {
   const { message, values, elements } = result
 
+  // Field inclusion rules based on descriptorFields mode:
+  //   "all"     → id, message, context, comment
+  //   "message" → id, message, context
+  //   "id-only" → id
+  const keepMessage = descriptorFields !== "id-only"
+  const keepContext = descriptorFields !== "id-only"
+  const keepComment = descriptorFields === "all"
+
   const properties: ObjectProperty[] = []
+  const explicitIdProperty = createExplicitIdProperty(types, defaults)
 
   properties.push(
-    defaults.id
-      ? isObjectProperty(defaults.id)
-        ? defaults.id
-        : createStringObjectProperty(
-            MsgDescriptorPropKey.id,
-            defaults.id.text,
-            defaults.id.loc
-          )
+    explicitIdProperty
+      ? explicitIdProperty
       : createIdProperty(
+          types,
           message,
           defaults.context
             ? isObjectProperty(defaults.context)
-              ? getTextFromExpression(defaults.context.value as Expression)
+              ? getTextFromExpression(
+                  types,
+                  defaults.context.value as Expression,
+                )
               : defaults.context.text
-            : null
-        )
+            : null,
+        ),
   )
 
-  if (!stripMessageProp) {
-    if (message) {
-      properties.push(
-        createStringObjectProperty(MsgDescriptorPropKey.message, message)
-      )
-    }
+  if (keepMessage && message) {
+    properties.push(
+      createStringObjectProperty(types, MsgDescriptorPropKey.message, message),
+    )
   }
 
-  if (!stripNonEssentialProps) {
-    if (defaults.comment) {
-      properties.push(
-        isObjectProperty(defaults.comment)
-          ? defaults.comment
-          : createStringObjectProperty(
-              MsgDescriptorPropKey.comment,
-              defaults.comment.text,
-              defaults.comment.loc
-            )
-      )
-    }
+  if (keepComment && defaults.comment) {
+    properties.push(
+      isObjectProperty(defaults.comment)
+        ? defaults.comment
+        : createStringObjectProperty(
+            types,
+            MsgDescriptorPropKey.comment,
+            defaults.comment.text,
+            defaults.comment.loc,
+          ),
+    )
+  }
 
-    if (defaults.context) {
-      properties.push(
-        isObjectProperty(defaults.context)
-          ? defaults.context
-          : createStringObjectProperty(
-              MsgDescriptorPropKey.context,
-              defaults.context.text,
-              defaults.context.loc
-            )
-      )
-    }
+  if (keepContext && defaults.context) {
+    properties.push(
+      isObjectProperty(defaults.context)
+        ? defaults.context
+        : createStringObjectProperty(
+            types,
+            MsgDescriptorPropKey.context,
+            defaults.context.text,
+            defaults.context.loc,
+          ),
+    )
   }
 
   if (values) {
-    properties.push(createValuesProperty(MsgDescriptorPropKey.values, values))
+    properties.push(
+      createValuesProperty(types, MsgDescriptorPropKey.values, values),
+    )
   }
 
   if (elements) {
     properties.push(
-      createValuesProperty(MsgDescriptorPropKey.components, elements)
+      createValuesProperty(types, MsgDescriptorPropKey.components, elements),
     )
   }
 
   return createMessageDescriptorObjectExpression(
+    types,
     properties,
     // preserve line numbers for extractor
-    oldLoc
+    oldLoc,
   )
 }
 
-function createIdProperty(message: string, context?: string) {
+function createExplicitIdProperty(
+  types: BabelTypes,
+  defaults: DirectiveValues & {
+    id?: TextWithLoc | ObjectProperty
+    idPrefixLeader?: string
+  },
+) {
+  if (!defaults.id) {
+    return
+  }
+
+  const explicitId = isObjectProperty(defaults.id)
+    ? getTextFromExpression(types, defaults.id.value as Expression)
+    : defaults.id.text
+
+  const resolvedId =
+    explicitId !== undefined &&
+    defaults.idPrefix &&
+    (!defaults.idPrefixLeader || explicitId.startsWith(defaults.idPrefixLeader))
+      ? defaults.idPrefix + explicitId
+      : explicitId
+
+  if (isObjectProperty(defaults.id) && resolvedId === explicitId) {
+    return defaults.id
+  }
+
   return createStringObjectProperty(
+    types,
     MsgDescriptorPropKey.id,
-    generateMessageId(message, context)
+    resolvedId,
+    defaults.id.loc,
   )
 }
 
-function createValuesProperty(key: string, values: Record<string, Expression>) {
+function createIdProperty(
+  types: BabelTypes,
+  message: string,
+  context?: string,
+) {
+  return createStringObjectProperty(
+    types,
+    MsgDescriptorPropKey.id,
+    generateMessageId(message, context),
+  )
+}
+
+function createValuesProperty(
+  types: BabelTypes,
+  key: string,
+  values: Record<string, Expression>,
+) {
   const valuesObject = Object.keys(values).map((key) =>
-    types.objectProperty(types.identifier(key), values[key])
+    types.objectProperty(
+      types.isValidIdentifier(key)
+        ? types.identifier(key)
+        : // Numeric placeholder keys (e.g. plural/select indices) must be built
+          // as numeric literals. Babel 8's @babel/types validates identifier
+          // names, so types.identifier("0") throws "not a valid identifier name".
+          /^\d+$/.test(key)
+          ? types.numericLiteral(Number(key))
+          : types.stringLiteral(key),
+      values[key],
+    ),
   )
 
   if (!valuesObject.length) return
 
   return types.objectProperty(
     types.identifier(key),
-    types.objectExpression(valuesObject)
+    types.objectExpression(valuesObject),
   )
 }
 
 export function createStringObjectProperty(
+  types: BabelTypes,
   key: string,
   value: string,
-  oldLoc?: SourceLocation
-) {
+  oldLoc?: SourceLocation,
+): ObjectProperty {
   const property = types.objectProperty(
     types.identifier(key),
-    types.stringLiteral(value)
+    types.stringLiteral(value),
   )
   if (oldLoc) {
     property.loc = oldLoc
@@ -166,7 +250,7 @@ export function createStringObjectProperty(
   return property
 }
 
-function getTextFromExpression(exp: Expression): string {
+function getTextFromExpression(types: BabelTypes, exp: Expression): string {
   if (types.isStringLiteral(exp)) {
     return exp.value
   }
@@ -179,8 +263,9 @@ function getTextFromExpression(exp: Expression): string {
 }
 
 function createMessageDescriptorObjectExpression(
+  types: BabelTypes,
   properties: ObjectProperty[],
-  oldLoc?: SourceLocation
+  oldLoc?: SourceLocation,
 ): ObjectExpression {
   const newDescriptor = types.objectExpression(properties.filter(Boolean))
   types.addComment(newDescriptor, "leading", EXTRACT_MARK)

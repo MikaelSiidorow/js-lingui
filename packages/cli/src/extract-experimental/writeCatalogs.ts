@@ -1,12 +1,20 @@
-import { resolveTemplatePath } from "./resolveTemplatePath"
-import { AllCatalogsType, CatalogType, ExtractedCatalogType } from "../api"
-import chalk from "chalk"
-import { resolveCatalogPath } from "./resolveCatalogPath"
-import { mergeCatalog } from "../api/catalog/mergeCatalog"
-import { printStats } from "../api/stats"
+import { resolveTemplatePath } from "./resolveTemplatePath.js"
+import {
+  AllCatalogsType,
+  CatalogType,
+  ExtractedCatalogType,
+} from "../api/index.js"
+import { styleText } from "node:util"
+import { resolveCatalogPath } from "./resolveCatalogPath.js"
+import { mergeCatalog } from "../api/catalog/mergeCatalog.js"
+import {
+  AllCatalogStats,
+  getAllStats,
+  printCatalogStats,
+} from "../api/stats.js"
 import { LinguiConfigNormalized, OrderBy } from "@lingui/conf"
-import { cleanObsolete, order } from "../api/catalog"
-import { FormatterWrapper } from "../api/formats"
+import { cleanObsolete, order } from "../api/catalog.js"
+import { FormatterWrapper } from "../api/formats/index.js"
 
 type ExtractTemplateParams = {
   format: FormatterWrapper
@@ -21,8 +29,23 @@ type ExtractParams = ExtractTemplateParams & {
   locales: string[]
   overwrite: boolean
 }
-type ExtractStats = {
-  statMessage: string
+
+/**
+ * Plain data (no terminal styling), so it can be returned from a worker thread
+ */
+export type ExtractStats =
+  | { type: "catalogs"; stats: AllCatalogStats }
+  | { type: "template"; messagesCount: number }
+
+/**
+ * Everything needed to write catalogs of one entry point,
+ * except config and format which are not transferable to worker threads
+ */
+export type WriteEntryParams = Omit<
+  ExtractParams,
+  "format" | "linguiConfig"
+> & {
+  template: boolean
 }
 
 function cleanAndSort(catalog: CatalogType, clean: boolean, orderBy: OrderBy) {
@@ -30,11 +53,11 @@ function cleanAndSort(catalog: CatalogType, clean: boolean, orderBy: OrderBy) {
     catalog = cleanObsolete(catalog)
   }
 
-  return order(orderBy)(catalog) as CatalogType
+  return order(orderBy, catalog)
 }
 
 export async function writeCatalogs(
-  params: ExtractParams
+  params: ExtractParams,
 ): Promise<ExtractStats> {
   const {
     entryPoint,
@@ -55,32 +78,30 @@ export async function writeCatalogs(
       entryPoint,
       linguiConfig.rootDir,
       locale,
-      format.getCatalogExtension()
+      format.getCatalogExtension(),
     )
 
     const catalog = mergeCatalog(
       await format.read(catalogOutput, locale),
       messages,
       locale === linguiConfig.sourceLocale,
-      { overwrite }
+      { overwrite },
     )
 
     await format.write(
       catalogOutput,
       cleanAndSort(catalog, clean, linguiConfig.orderBy),
-      locale
+      locale,
     )
 
     stat[locale] = catalog
   }
 
-  return {
-    statMessage: printStats(linguiConfig, stat).toString(),
-  }
+  return { type: "catalogs", stats: getAllStats(stat) }
 }
 
 export async function writeTemplate(
-  params: ExtractTemplateParams
+  params: ExtractTemplateParams,
 ): Promise<ExtractStats> {
   const { entryPoint, outputPattern, linguiConfig, format, clean, messages } =
     params
@@ -89,18 +110,38 @@ export async function writeTemplate(
     entryPoint,
     outputPattern,
     linguiConfig.rootDir,
-    format.getTemplateExtension()
+    format.getTemplateExtension(),
   )
 
   await format.write(
     catalogOutput,
     cleanAndSort(messages as CatalogType, clean, linguiConfig.orderBy),
-    undefined
+    undefined,
   )
 
-  return {
-    statMessage: `${chalk.bold(
-      Object.keys(messages).length
-    )} message(s) extracted`,
+  return { type: "template", messagesCount: Object.keys(messages).length }
+}
+
+export async function writeEntry(
+  { template, ...params }: WriteEntryParams,
+  linguiConfig: LinguiConfigNormalized,
+  format: FormatterWrapper,
+): Promise<ExtractStats> {
+  return template
+    ? writeTemplate({ ...params, linguiConfig, format })
+    : writeCatalogs({ ...params, linguiConfig, format })
+}
+
+export function printExtractStats(
+  linguiConfig: LinguiConfigNormalized,
+  stats: ExtractStats,
+): string {
+  if (stats.type === "template") {
+    return `${styleText(
+      "bold",
+      String(stats.messagesCount),
+    )} message(s) extracted`
   }
+
+  return printCatalogStats(linguiConfig, stats.stats).toString()
 }

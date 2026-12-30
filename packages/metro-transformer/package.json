@@ -1,17 +1,16 @@
 {
   "name": "@lingui/metro-transformer",
-  "version": "5.0.0",
-  "description": "Metro bundler transformer for LinguiJS catalogs",
+  "version": "6.13.0",
+  "type": "commonjs",
+  "description": "Metro transformer that compiles Lingui message catalogs on the fly in React Native and Expo apps",
   "exports": {
     "./expo": {
       "require": "./dist/expo/index.cjs",
-      "import": "./dist/expo/index.mjs",
-      "types": "./dist/expo/index.d.ts"
+      "import": "./dist/expo/index.mjs"
     },
     "./react-native": {
       "require": "./dist/react-native/index.cjs",
-      "import": "./dist/react-native/index.mjs",
-      "types": "./dist/react-native/index.d.ts"
+      "import": "./dist/react-native/index.mjs"
     }
   },
   "publishConfig": {
@@ -24,30 +23,32 @@
   },
   "license": "MIT",
   "keywords": [
+    "lingui",
+    "linguijs",
     "metro",
-    "react native",
-    "metro bundler",
+    "react-native",
+    "expo",
     "i18n",
-    "internationalization",
-    "i10n",
+    "message-catalog",
     "localization",
-    "i9n",
-    "translation",
-    "multilingual"
+    "bundler",
+    "transformer"
   ],
   "scripts": {
-    "build": "rimraf ./dist && unbuild",
-    "stub": "unbuild --stub"
+    "build": "unbuild",
+    "check-types": "tsc --noEmit"
   },
+  "homepage": "https://lingui.dev",
   "repository": {
     "type": "git",
-    "url": "https://github.com/lingui/js-lingui.git"
+    "url": "git+https://github.com/lingui/js-lingui.git",
+    "directory": "packages/metro-transformer"
   },
   "bugs": {
     "url": "https://github.com/lingui/js-lingui/issues"
   },
   "engines": {
-    "node": ">=16.0.0"
+    "node": ">=22.19.0"
   },
   "files": [
     "LICENSE",
@@ -55,21 +56,19 @@
     "dist/"
   ],
   "dependencies": {
-    "@babel/runtime": "^7.20.13",
-    "@lingui/cli": "5.0.0",
-    "@lingui/conf": "5.0.0",
+    "@lingui/cli": "workspace:*",
+    "@lingui/conf": "workspace:*",
     "memoize-one": "^6.0.0"
   },
   "devDependencies": {
-    "@lingui/format-json": "5.0.0",
-    "rimraf": "^6.0.1",
-    "unbuild": "2.0.0"
+    "typescript": "catalog:",
+    "unbuild": "catalog:",
+    "vitest": "catalog:"
   },
   "peerDependencies": {
     "@expo/metro-config": "*",
     "@react-native/metro-babel-transformer": "*",
     "expo": ">=50.0.0",
-    "metro": "*",
     "react-native": ">=0.73.0"
   },
   "peerDependenciesMeta": {
@@ -82,5 +81,8 @@
     "expo": {
       "optional": true
     }
+  },
+  "unbuild": {
+    "declaration": "node16"
   }
 }

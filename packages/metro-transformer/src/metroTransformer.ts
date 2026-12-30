@@ -7,19 +7,27 @@ import {
 import type { BabelTransformer, BabelTransformerArgs } from "./types"
 import path from "path"
 import memoizeOne from "memoize-one"
+import { version } from "../package.json"
+
+// a new @lingui/cli version can compile catalogs differently
+const CACHE_KEY_SALT = `@lingui/metro-transformer@${version}`
 
 export const createLinguiMetroTransformer = (
-  upstreamTransformer: BabelTransformer
-): BabelTransformer["transform"] => {
-  return async function linguiMetroTransformer(params) {
-    if (!params.filename.endsWith(".po")) {
-      return upstreamTransformer.transform(params)
-    }
-    const jsSource = await transformFile(params)
-    return upstreamTransformer.transform({
-      ...params,
-      src: jsSource,
-    })
+  upstreamTransformer: BabelTransformer,
+): Required<BabelTransformer> => {
+  return {
+    transform: async function linguiMetroTransformer(params) {
+      if (!params.filename.endsWith(".po")) {
+        return upstreamTransformer.transform(params)
+      }
+      const jsSource = await transformFile(params)
+      return upstreamTransformer.transform({
+        ...params,
+        src: jsSource,
+      })
+    },
+    getCacheKey: (args) =>
+      `${upstreamTransformer.getCacheKey?.(args) ?? ""}$${CACHE_KEY_SALT}`,
   }
 }
 
@@ -36,18 +44,18 @@ const getCatalogList = async () => {
 const memoizedGetCatalogList = memoizeOne(getCatalogList)
 
 export async function transformFile(
-  params: Pick<BabelTransformerArgs, "filename">
+  params: Pick<BabelTransformerArgs, "filename">,
 ) {
   const { config, allCatalogs } = await memoizedGetCatalogList()
   const catalogPathRelativeToProjectRoot = params.filename
   const catalogPathRelativeToLinguiConfig = path.relative(
     config.rootDir,
-    catalogPathRelativeToProjectRoot
+    catalogPathRelativeToProjectRoot,
   )
 
   const catalogFile = getCatalogForFile(
     catalogPathRelativeToLinguiConfig,
-    allCatalogs
+    allCatalogs,
   )
 
   if (!catalogFile) {
@@ -59,25 +67,32 @@ export async function transformFile(
 Your catalogs:
 ${config.catalogs.map((c) => c.path).join("\n")}
 
-Working dir is: 
+Working dir is:
 ${process.cwd()}
 
-Please check that \`catalogs.path\` is filled properly and restart the Metro server.\n`
+Please check that \`catalogs.path\` is filled properly and restart the Metro server.\n`,
     )
   }
 
   const { locale, catalog } = catalogFile
 
-  const messages = await catalog.getTranslations(locale, {
+  const { messages } = await catalog.getTranslations(locale, {
     fallbackLocales: config.fallbackLocales,
     sourceLocale: config.sourceLocale,
   })
 
   const strict = process.env.NODE_ENV !== "production"
 
-  return createCompiledCatalog(locale, messages, {
+  const pseudoLocaleConfig = config.pseudoLocale.find(
+    (item) => item.locale === locale,
+  )
+
+  const { source } = createCompiledCatalog(locale, messages, {
     strict,
     namespace: "es",
-    pseudoLocale: config.pseudoLocale,
+    pseudoLocale: pseudoLocaleConfig?.locale,
+    pseudoLocaleOptions: pseudoLocaleConfig?.options,
   })
+
+  return source
 }

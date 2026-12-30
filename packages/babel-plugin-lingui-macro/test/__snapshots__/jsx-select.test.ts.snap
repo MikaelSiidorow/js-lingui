@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`#1 1`] = `
 import { Select } from "@lingui/react/macro";
@@ -14,7 +14,7 @@ import { Select } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "Imwef9",
       message: "{count, select, male {He} female {She} other {<0>Other</0>}}",
@@ -47,7 +47,7 @@ import { Trans as _Trans } from "@lingui/react";
 <_Trans
   render="strong"
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "msg.select",
       message: "{0, select, male {He} female {She} other {<0>Other</0>}}",
@@ -80,7 +80,7 @@ import { Trans as _Trans } from "@lingui/react";
 <_Trans
   render="strong"
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "msg.select",
       message: "{0, select, male {He} female {She} other {{otherText}}}",
@@ -116,7 +116,7 @@ import { Select, Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "f1ZLwG",
       message:
@@ -132,4 +132,25 @@ import { Trans as _Trans } from "@lingui/react";
   }
 />;
 
+`;
+
+exports[`Select should throw when a case is a fragment 1`] = `
+[SyntaxError: <cwd>/<filename>jsx: Unsupported macro usage. Please check the examples at https://lingui.dev/ref/macro#examples-of-js-macros.
+ If you think this is a bug, fill in an issue at https://github.com/lingui/js-lingui/issues
+
+ Error: Fragments are not supported as \`Select\` options. Wrap the content of \`_joined\` in \`<Trans>\` instead.
+  3 |         <Select
+  4 |           value={change}
+> 5 |           _joined={<><b>{name}</b> joined</>}
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  6 |           other="Unknown"
+  7 |         />;
+  8 |       
+  1 |
+  2 |         import { Select } from '@lingui/react/macro';
+> 3 |         <Select
+    |         ^
+  4 |           value={change}
+  5 |           _joined={<><b>{name}</b> joined</>}
+  6 |           other="Unknown"]
 `;

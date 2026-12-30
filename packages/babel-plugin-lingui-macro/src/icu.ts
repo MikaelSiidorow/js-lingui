@@ -1,4 +1,4 @@
-import { Expression, isJSXEmptyExpression, Node } from "@babel/types"
+import type { Expression, Node } from "./types"
 
 const metaOptions = ["id", "comment", "props"]
 
@@ -58,7 +58,7 @@ export class ICUMessageFormat {
           message: "",
           values: {},
           elements: {},
-        }
+        },
       )
   }
 
@@ -72,7 +72,7 @@ export class ICUMessageFormat {
     } else if (token.type === "arg") {
       if (
         token.value !== undefined &&
-        isJSXEmptyExpression(token.value as Node)
+        (token.value as Node)?.type === "JSXEmptyExpression"
       ) {
         return null
       }
@@ -82,7 +82,7 @@ export class ICUMessageFormat {
       switch (token.format) {
         case "plural":
         case "select":
-        case "selectordinal":
+        case "selectordinal": {
           const formatOptions = Object.keys(token.options)
             .filter((key) => token.options[key] != null)
             .map((key) => {
@@ -116,6 +116,7 @@ export class ICUMessageFormat {
             values,
             elements: jsxElements,
           }
+        }
         default:
           return {
             message: token.raw ? `${token.name}` : `{${token.name}}`,
@@ -124,7 +125,7 @@ export class ICUMessageFormat {
       }
     } else if (token.type === "element") {
       let message = ""
-      let elementValues: ParsedResult["values"] = {}
+      const elementValues: ParsedResult["values"] = {}
       Object.assign(jsxElements, { [token.name]: token.value })
       token.children.forEach((child) => {
         const {

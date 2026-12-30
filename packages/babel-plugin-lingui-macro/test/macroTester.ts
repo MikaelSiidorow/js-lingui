@@ -1,12 +1,15 @@
-// use package path instead relative because we want
-// to test it in from /dist folder in integration tests
-import linguiMacroPlugin, {
-  LinguiPluginOpts,
-} from "@lingui/babel-plugin-lingui-macro"
-import { transformFileSync, transformSync, TransformOptions } from "@babel/core"
-import prettier from "prettier"
+import linguiMacroPlugin, { LinguiPluginOpts } from "../src"
+import { transformFileSync, transformSync, type PluginItem } from "@babel/core"
+import { format } from "prettier"
 import path from "path"
 import fs from "fs"
+import { macro } from "../src/macro"
+import Module from "node:module"
+import { stripVTControlCharacters } from "node:util"
+import { makeConfig } from "@lingui/conf"
+
+// Babel 7 names this `TransformOptions` and Babel 8 `InputOptions`
+type TransformOptions = NonNullable<Parameters<typeof transformSync>[1]>
 
 export type TestCase = TestCaseInline | TestCaseFixture
 
@@ -29,9 +32,15 @@ type TestCaseCommon = {
   name?: string
   production?: boolean
   useTypescriptPreset?: boolean
+  useReactCompiler?: boolean
   macroOpts?: LinguiPluginOpts
   only?: boolean
   skip?: boolean
+  shouldThrow?: boolean
+  /**
+   * Will not execute test using babel-macro-plugin
+   */
+  skipBabelMacroTest?: boolean
 }
 
 export type MacroTesterOptions = {
@@ -39,22 +48,36 @@ export type MacroTesterOptions = {
 }
 
 export function macroTester(opts: MacroTesterOptions) {
-  process.env.LINGUI_CONFIG = path.join(__dirname, "lingui.config.js")
+  const defaultLinguiConfig = makeConfig({
+    rootDir: __dirname,
+    locales: ["en"],
+  })
 
   const clean = (value: string) =>
-    prettier.format(value, { parser: "babel-ts" }).replace(/\n+/, "\n")
+    format(value, { parser: "typescript" }).then((c) => c.replace(/\n+/, "\n"))
 
   opts.cases.forEach((testCase, index) => {
-    const { name, production, only, skip, useTypescriptPreset, macroOpts } =
-      testCase
+    const {
+      name,
+      production,
+      only,
+      skip,
+      useTypescriptPreset,
+      useReactCompiler,
+      macroOpts,
+    } = testCase
 
-    let group = test
+    let group: typeof test.only = test
     if (only) group = test.only
     if (skip) group = test.skip
     const groupName = name != null ? name : `#${index + 1}`
 
-    group(groupName, () => {
+    group(groupName, async () => {
       const originalEnv = process.env.NODE_ENV
+      const resolvedMacroOpts = {
+        linguiConfig: defaultLinguiConfig,
+        ...macroOpts,
+      }
 
       if (production) {
         process.env.NODE_ENV = "production"
@@ -64,7 +87,7 @@ export function macroTester(opts: MacroTesterOptions) {
         if ("filename" in testCase) {
           const inputPath = path.relative(
             process.cwd(),
-            path.join(__dirname, "fixtures", testCase.filename)
+            path.join(__dirname, "fixtures", testCase.filename),
           )
           const expectedPath = inputPath.replace(/\.js$/, ".expected.js")
           const expected = fs
@@ -73,14 +96,24 @@ export function macroTester(opts: MacroTesterOptions) {
             .trim()
 
           const actualPlugin = transformFileSync(inputPath, {
-            ...getDefaultBabelOptions("plugin", macroOpts, useTypescriptPreset),
+            ...getDefaultBabelOptions(
+              "plugin",
+              resolvedMacroOpts,
+              useTypescriptPreset,
+              useReactCompiler,
+            ),
             cwd: path.dirname(inputPath),
           })
             .code.replace(/\r/g, "")
             .trim()
 
           const actualMacro = transformFileSync(inputPath, {
-            ...getDefaultBabelOptions("plugin", macroOpts, useTypescriptPreset),
+            ...getDefaultBabelOptions(
+              "macro",
+              resolvedMacroOpts,
+              useTypescriptPreset,
+              useReactCompiler,
+            ),
             cwd: path.dirname(inputPath),
           })
             .code.replace(/\r/g, "")
@@ -89,31 +122,73 @@ export function macroTester(opts: MacroTesterOptions) {
           // output from plugin transformation should be the same to macro transformation
           expect(actualPlugin).toBe(actualMacro)
 
-          expect(clean(actualPlugin)).toEqual(clean(expected))
+          expect(await clean(actualPlugin)).toEqual(await clean(expected))
         } else {
+          if (testCase.shouldThrow) {
+            expect(() => {
+              try {
+                transformSync(
+                  testCase.code,
+                  getDefaultBabelOptions(
+                    "plugin",
+                    resolvedMacroOpts,
+                    useTypescriptPreset,
+                    useReactCompiler,
+                  ),
+                )
+              } catch (e: any) {
+                if (e && e.message) {
+                  e.message = stripVTControlCharacters(
+                    e.message
+                      .replace(process.cwd(), "<cwd>")
+                      // normalize path on Windows
+                      .replace("<cwd>\\", "<cwd>/"),
+                  )
+                }
+                throw e
+              }
+            }).toThrowErrorMatchingSnapshot()
+            return
+          }
+
           const actualPlugin = transformSync(
             testCase.code,
-            getDefaultBabelOptions("plugin", macroOpts, useTypescriptPreset)
+            getDefaultBabelOptions(
+              "plugin",
+              resolvedMacroOpts,
+              useTypescriptPreset,
+              useReactCompiler,
+            ),
           ).code.trim()
 
-          const actualMacro = transformSync(
-            testCase.code,
-            getDefaultBabelOptions("macro", macroOpts, useTypescriptPreset)
-          ).code.trim()
+          if (!testCase.skipBabelMacroTest) {
+            const actualMacro = transformSync(
+              testCase.code,
+              getDefaultBabelOptions(
+                "macro",
+                resolvedMacroOpts,
+                useTypescriptPreset,
+                useReactCompiler,
+              ),
+            ).code.trim()
 
-          // output from plugin transformation should be the same to macro transformation
-          expect(actualPlugin).toBe(actualMacro)
+            // output from plugin transformation should be the same to macro transformation
+            expect(actualPlugin).toBe(actualMacro)
+          }
 
           if (testCase.expected) {
-            expect(clean(actualPlugin)).toEqual(clean(testCase.expected))
+            expect(await clean(actualPlugin)).toEqual(
+              await clean(testCase.expected),
+            )
           } else {
             expect(
-              clean(testCase.code) + "\n↓ ↓ ↓ ↓ ↓ ↓\n\n" + clean(actualPlugin)
+              (await clean(await testCase.code)) +
+                "\n↓ ↓ ↓ ↓ ↓ ↓\n\n" +
+                (await clean(actualPlugin)),
             ).toMatchSnapshot()
           }
         }
       } finally {
-        process.env.LINGUI_CONFIG = ""
         process.env.NODE_ENV = originalEnv
       }
     })
@@ -123,15 +198,18 @@ export function macroTester(opts: MacroTesterOptions) {
 export const getDefaultBabelOptions = (
   transformType: "plugin" | "macro" = "plugin",
   macroOpts: LinguiPluginOpts = {},
-  isTs: boolean = false
+  isTs = false,
+  useReactCompiler = false,
 ): TransformOptions => {
+  const require = Module.createRequire(import.meta.url)
+
   return {
     filename: "<filename>" + (isTs ? ".tsx" : "jsx"),
     configFile: false,
     babelrc: false,
-    presets: [...(isTs ? ["@babel/preset-typescript"] : [])],
+    presets: [...(isTs ? [require.resolve("@babel/preset-typescript")] : [])],
     plugins: [
-      "@babel/plugin-syntax-jsx",
+      require.resolve("@babel/plugin-syntax-jsx"),
       transformType === "plugin"
         ? [linguiMacroPlugin, macroOpts]
         : [
@@ -142,9 +220,26 @@ export const getDefaultBabelOptions = (
               // this will not follow jest pathMapping and will resolve path from ./build
               // instead of ./src which makes testing & developing hard.
               // here we override resolve and provide correct path for testing
-              resolvePath: (source: string) => require.resolve(source),
+              require: () => {
+                const { createMacro } = require("babel-plugin-macros")
+
+                return createMacro(macro, {
+                  configName: "lingui",
+                })
+              },
             },
           ],
+
+      ...(useReactCompiler
+        ? [
+            [
+              "babel-plugin-react-compiler",
+              {
+                panicThreshold: "critical_errors",
+              },
+            ] as PluginItem,
+          ]
+        : []),
     ],
   }
 }

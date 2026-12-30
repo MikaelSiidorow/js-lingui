@@ -2,13 +2,20 @@ export { setupI18n, I18n } from "./i18n"
 
 export type {
   AllMessages,
+  Formatter,
+  FormatterContext,
+  Formatters,
+  I18nProps,
   MessageDescriptor,
+  MessageId,
   Messages,
-  AllLocaleData,
-  LocaleData,
   Locale,
   Locales,
   MessageOptions,
+  Register,
+  Values,
+  VariableValue,
+  Variables,
 } from "./i18n"
 
 // Default i18n object

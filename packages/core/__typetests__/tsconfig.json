@@ -1,8 +1,5 @@
 {
-  "compilerOptions": {
-    "jsx": "react",
-    "esModuleInterop": true,
-    "skipLibCheck": true
-  },
-  "paths": {}
+  "extends": "../../../tsconfig.typetest.json",
+  "include": ["**/*"],
+  "exclude": ["typed-ids/**/*"]
 }

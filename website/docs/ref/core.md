@@ -33,7 +33,7 @@ async function activate(locale: string) {
 activate("cs");
 
 // returns the Czech translation of "Hello World"
-const translation = i18n._("Hello World");
+const translation = i18n.t("Hello World");
 ```
 
 :::info Advanced
@@ -134,40 +134,56 @@ i18n.setMessagesCompiler(compileMessage);
 
 ### `i18n.activate(locale[, locales])` {#i18n.activate}
 
-Activate the specified locale and any alternate locales. After calling this method, calling `i18n._` will return messages in the activated locale.
+Activate the specified locale and any alternate locales. After calling this method, calling `i18n.t` will return messages in the activated locale.
 
 ```ts
 import { i18n } from "@lingui/core";
 
 i18n.activate("en");
-i18n._("Hello"); // Return "Hello" in English
+i18n.t("Hello"); // Return "Hello" in English
 
 i18n.activate("cs");
-i18n._("Hello"); // Return "Hello" in Czech
+i18n.t("Hello"); // Return "Hello" in Czech
 ```
 
-### `i18n._(messageId[, values[, options]])` {#i18n.\_}
+### `i18n.t(messageId[, values[, options]])` {#i18n.t}
 
 The core method for translating and formatting messages.
 
 - `messageId`: a unique message ID which identifies message in catalog.
 - `values`: an object containing variables used in translated message.
 - `options.message`: the default translation (optional). This is mostly used when application doesn't use message IDs in natural language (e.g.: `msg.id` or `Component.title`).
+- `options.formats`: custom format definitions for dates and times (optional). An object where keys are format names and values are either `Intl.DateTimeFormatOptions` or `Intl.NumberFormatOptions`.
 
 ```ts
 import { i18n } from "@lingui/core";
 
 // Simple message
-i18n._("Hello");
+i18n.t("Hello");
 
 // Message with variables
-i18n._("My name is {name}", { name: "Tom" });
+i18n.t("My name is {name}", { name: "Tom" });
 
 // Message with custom messageId
-i18n._("msg.id", { name: "Tom" }, { message: "My name is {name}" });
+i18n.t("msg.id", { name: "Tom" }, { message: "My name is {name}" });
+
+const date = new Date("2014-12-06");
+const time = new Date("2014-12-06T17:40:00Z");
+
+// Short date format
+i18n.t("It starts on {someDate, date, short}", { someDate: date });
+
+// Short time format
+i18n.t("It starts on {someTime, time, short}", { someTime: time });
+
+// Date skeleton format
+i18n.t("It starts on {someDate, date, ::GrMMMdd}", { someDate: date });
+
+// Custom date format
+i18n.t("It starts on {someDate, date, myStyle}", { someDate: date }, { formats: { myStyle: { day: "numeric" } } });
 ```
 
-### `i18n._(messageDescriptor)`
+### `i18n.t(messageDescriptor)`
 
 `messageDescriptor` is an object with a message ID, default message and other parameters. It's useful when you need to use the declared message later in the code.
 
@@ -175,16 +191,16 @@ i18n._("msg.id", { name: "Tom" }, { message: "My name is {name}" });
 import { i18n } from "@lingui/core";
 
 // Simple message
-i18n._({ id: "Hello" });
+i18n.t({ id: "Hello" });
 
 // Simple message using custom ID
-i18n._({ id: "msg.hello", message: "Hello" });
+i18n.t({ id: "msg.hello", message: "Hello" });
 
 // Message with variable
-i18n._({ id: "My name is {name}", values: { name: "Tom" } });
+i18n.t({ id: "My name is {name}", values: { name: "Tom" } });
 
 // Message with comment, custom ID and variable
-i18n._({
+i18n.t({
   id: "msg.name",
   message: "My name is {name}",
   comment: "Message showing the passed in name",
@@ -194,22 +210,127 @@ i18n._({
 
 Read more about [Message Descriptor](/ref/macro#core-macros).
 
-### `i18n.t(...)` {#i18n.t}
+### `i18n._(...)` {#i18n.\_}
 
-Alias for [`i18n._`](#i18n._).
+Canonical translation method. [`i18n.t`](#i18n.t) is an alias for this method.
 
 ```ts
 import { i18n } from "@lingui/core";
 
-i18n.t({ id: "Hello" });
+i18n._({ id: "Hello" });
 ```
 
-### `i18n.date(value: string | Date[, format: Intl.DateTimeFormatOptions])` {#i18n.date}
+### `i18n.setVariables(variables)` {#i18n.setvariables}
+
+Set default values for message variables when they are not passed to [`i18n.t`](#i18n.t). Accepts an object of static values or lazy functions, or an updater `(prev) => next`.
+
+```ts
+import { i18n } from "@lingui/core";
+
+i18n.setVariables({
+  appName: "ExampleApp",
+  version: "1.2.3",
+});
+
+i18n.t("Powered by {appName} v{version}");
+// Returns "Powered by ExampleApp v1.2.3"
+```
+
+:::info Advanced
+Default variables also work for placeholders that only exist in translations, like `{gender, select, ...}`. Since the placeholder isn't in the source string, the `select` must be added by your translation pipeline or translators who know the variable exists.
+:::
+
+### `i18n.setVariable(name, value)` {#i18n.setvariable}
+
+Set or update a single default variable, or pass `undefined` to remove it.
+
+```ts
+import { i18n } from "@lingui/core";
+
+i18n.setVariable("appName", "ExampleApp");
+i18n.setVariable("currentYear", () => new Date().getFullYear());
+i18n.setVariable("appName", undefined);
+```
+
+### `i18n.setFormatters(formatters)` {#i18n.setformatters}
+
+Set custom ICU formatters, called for arguments like `{value, name}` and `{value, name, param}`. Accepts an object of formatters, or an updater `(prev) => next`. It replaces all previously set formatters.
+
+Use them for transforms that translators need to control, such as capitalizing a value only in languages where it starts the sentence.
+
+```ts
+import { i18n } from "@lingui/core";
+
+i18n.setFormatters({
+  capitalize: (value, { locale }) => {
+    const [first = "", ...rest] = String(value ?? "");
+    return first.toLocaleUpperCase(locale) + rest.join("");
+  },
+});
+
+// A German translation of "Your {type} has been removed" can then use:
+// "{type, capitalize} wurde entfernt"
+i18n.t("Your {type} has been removed", { type: "album" });
+// Returns "Album wurde entfernt" when the German catalog is active
+```
+
+A formatter receives the value of the argument and a context object, and returns the formatted value. The result is converted to a string, and `null` or `undefined` renders nothing.
+
+```ts
+type Formatter = (value: unknown, ctx: FormatterContext) => unknown;
+
+type FormatterContext = {
+  /** Active locale */
+  locale: string;
+  /** Locales used for formatting, if set */
+  locales?: string | string[];
+  /** Raw text after the second comma, trimmed. `{value, fn, abc}` gives `"abc"` */
+  param?: string;
+};
+```
+
+- The names `plural`, `select`, `selectordinal`, `number`, `date` and `time` are reserved for the built-in formatters. Registering one of them throws an error.
+- If a message uses a formatter that isn't registered, the value is rendered without formatting, and a warning is logged in development builds.
+- `param` is passed as written. ICU MessageFormat has no syntax for multiple parameters, so a formatter that needs several values has to parse `param` itself.
+
+:::caution
+Some translation management systems don't recognize custom formatters. Their QA checks may report `{type, capitalize}` in a translation as a missing placeholder when the source only contains `{type}`, and their editors may not highlight it as a placeholder.
+:::
+
+:::note Limitations
+
+- In `<Trans>`, a value that is a React element has already been replaced by a placeholder such as `<0/>` when the formatter runs, so the formatter receives that placeholder instead of the element.
+- Only the first token of `param` is kept, so in `{value, fn, {other}}` the nested `{other}` argument is lost.
+
+:::
+
+### `i18n.setFormatter(name, formatter)` {#i18n.setformatter}
+
+Set or update a single formatter (see [`i18n.setFormatters`](#i18n.setformatters)), or pass `undefined` to remove it.
+
+```ts
+import { i18n } from "@lingui/core";
+
+i18n.setFormatter("upper", (value, { locale }) => String(value).toLocaleUpperCase(locale));
+i18n.setFormatter("upper", undefined);
+```
+
+### `i18n.date(value: string | Date | number[, format: Intl.DateTimeFormatOptions])` {#i18n.date}
 
 Format a date using the conventional format for the active language.
 
-- `date`: a `Date` object to be formatted. When `date` is a string, the `Date` object is created using `new Date(date)`.
+- `value`: the date to be formatted, as accepted by [`Intl.DateTimeFormat.prototype.format`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/format#parameters).
+  When `value` is a string, a `Date` object is created using `new Date(date)`.
 - `format`: an optional object that is passed to the `options` argument of the [`Intl.DateTimeFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat/DateTimeFormat) constructor. This allows for customization of the date formatting.
+
+:::caution Deprecated
+`i18n.date` will be removed. Prefer using `Intl.DateTimeFormat` directly:
+
+```ts
+new Intl.DateTimeFormat(i18n.locale, format).format(d);
+```
+
+:::
 
 ```ts
 import { i18n } from "@lingui/core";
@@ -231,12 +352,21 @@ i18n.date(d);
 // Returns "23. 7. 2021"
 ```
 
-### `i18n.number(value: number[, format: Intl.NumberFormatOptions])` {#i18n.number}
+### `i18n.number(value: number | bigint | Intl.StringNumericLiteral[, format: Intl.NumberFormatOptions])` {#i18n.number}
 
 Format a number using the conventional format for the active language.
 
-- `number`: a number to be formatted.
+- `value`: the number to be formatted, as accepted by [`Intl.NumberFormat.prototype.format`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/format#parameters).
 - `format`: an optional object that is passed to the `options` argument of the [`Intl.NumberFormat`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/NumberFormat/NumberFormat) constructor. This allows for customization of the date formatting.
+
+:::caution Deprecated
+`i18n.number` will be removed. Prefer using `Intl.NumberFormat` directly:
+
+```ts
+new Intl.NumberFormat(i18n.locale, format).format(value);
+```
+
+:::
 
 ```ts
 import { i18n } from "@lingui/core";
@@ -331,7 +461,7 @@ A custom message to be returned when a translation is missing. This feature is u
 import { setupI18n } from "@lingui/core";
 
 const i18n = setupI18n({ missing: "🚨" });
-i18n._("missing translation") === "🚨"; // Returns the custom missing message
+i18n.t("missing translation") === "🚨"; // Returns the custom missing message
 ```
 
 Alternatively, `missing` can be a function that receives the active locale and message ID as arguments:
@@ -345,8 +475,80 @@ function missing(locale, id) {
 }
 
 const i18n = setupI18n({ missing });
-i18n._("missing translation"); // Triggers an alert
+i18n.t("missing translation"); // Triggers an alert
 ```
+
+### `options.variables`
+
+Initial default message variables (see [`i18n.setVariables`](#i18n.setvariables)).
+
+```tsx
+import { setupI18n } from "@lingui/core";
+
+const i18n = setupI18n({
+  variables: {
+    appName: "ExampleApp",
+    version: "1.2.3",
+  },
+});
+
+// This is a shortcut for:
+// const i18n = setupI18n()
+// i18n.setVariables({ appName: "ExampleApp", version: "1.2.3" })
+```
+
+### `options.formatters` {#options.formatters}
+
+Initial custom ICU formatters (see [`i18n.setFormatters`](#i18n.setformatters)).
+
+```ts
+import { setupI18n } from "@lingui/core";
+
+const i18n = setupI18n({
+  formatters: {
+    upper: (value, { locale }) => String(value).toLocaleUpperCase(locale),
+  },
+});
+
+// This is a shortcut for:
+// const i18n = setupI18n()
+// i18n.setFormatters({ upper: ... })
+```
+
+## Runtime macro (experimental) {#runtime-macro}
+
+:::caution Experimental
+The runtime macro is experimental. Its API and import path may change in a minor release.
+:::
+
+`@lingui/core/runtime-macro` exports `msg` (and its alias `defineMessage`), `plural`, `select` and `selectOrdinal` as plain functions. They work without a Babel or SWC plugin, so you can use them where there is no build step: Node.js scripts, serverless functions, CLI tools or test runners.
+
+They return the same [Message Descriptor](/ref/macro#core-macros), with the same generated ID, as the [core macros](/ref/macro#core-macros). The extractor picks them up when [`experimental.runtimeMacro`](/ref/conf#experimentalruntimemacro) is enabled in your config.
+
+```ts
+import { i18n } from "@lingui/core";
+import { msg, plural } from "@lingui/core/runtime-macro";
+
+const greeting = msg`Hello ${{ name }}`;
+i18n._(greeting);
+
+const inbox = msg`You have ${plural({ count }, { one: "# message", other: "# messages" })}`;
+i18n._(inbox);
+
+const welcome = msg({ message: "Welcome back", context: "homepage" });
+i18n._(welcome);
+```
+
+The runtime macro supports a subset of the core macros, with a few differences:
+
+- **Placeholders must be named.** Variable names can't be read at runtime, so write `${{ name }}` instead of `${name}`. A plain value throws an error.
+- **Option values can't be template literals.** Use a nested `msg` instead: ``select({ gender }, { female: msg`She is ${{ name }}`, other: msg`They are ${{ name }}` })``.
+- **Write exact matches first, in ascending order.** JavaScript puts integer keys before the other keys of an object, so `plural({ count }, { one: "...", 0: "...", other: "..." })` and `{ 1: "...", 0: "..." }` produce a different message, and so a different ID, than the core macros. Write `{ 0: "...", 1: "...", one: "...", other: "..." }` instead.
+- **No `t` and no JSX.** Define a message with `msg` and translate it with [`i18n._`](#i18n._). If you prefer a shorter call, `const t = i18n.t` works too.
+- **Use `plural`, `select` and `selectOrdinal` inside `msg`.** On their own, they return a Message Descriptor at runtime, but a build step that compiles them (see below) turns them into a translated string, like the core macros. Inside `msg`, both give the same result.
+- **Without a compile step, the source message stays in your bundle.** The compile-time macros can strip it in production.
+
+With [`experimental.runtimeMacro`](/ref/conf#experimentalruntimemacro) enabled, the Babel macro plugin and the [Vite native transform](/ref/vite-plugin) also compile these imports at build time, like the core macros. The [SWC plugin](/ref/swc-plugin) doesn't read the Lingui config: add `@lingui/core/runtime-macro` to its `corePackage` option if you want the same there. Without compilation, the code still works as it is.
 
 ## AllMessages
 
@@ -390,11 +592,11 @@ const messagesEn: Messages = {
 
 ### `change`
 
-The `change` event is triggered **after** changing the locale or loading a new message catalog. No arguments are passed to this event.
+The `change` event is triggered **after** changing the locale, loading a new message catalog, or updating default variables or formatters. No arguments are passed to this event.
 
 ### `missing`
 
-The `missing` event is triggered when a translation is requested using [`i18n._`](/ref/core#i18n._) that does not exist in the messages of the active locale.The event provides information about the locale and the missing message ID.
+The `missing` event is triggered when a translation is requested using [`i18n.t`](/ref/core#i18n.t) that does not exist in the messages of the active locale. The event provides information about the locale and the missing message ID.
 
 ```ts
 i18n.on("missing", (event) => {

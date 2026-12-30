@@ -1,7 +1,4 @@
 {
-  "compilerOptions": {
-    "esModuleInterop": true,
-    "skipLibCheck": true
-  },
-  "paths": {}
+  "extends": "../../../../tsconfig.typetest.json",
+  "include": ["**/*"]
 }

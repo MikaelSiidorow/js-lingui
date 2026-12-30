@@ -1,11 +1,11 @@
 import fs from "fs"
 import path from "path"
 import mockFs from "mock-fs"
-import { mockConsole } from "@lingui/jest-mocks"
+import { mockConsole } from "@lingui/test-utils"
 import { LinguiConfig, makeConfig } from "@lingui/conf"
 
-import { Catalog, cleanObsolete, order } from "./catalog"
-import { createCompiledCatalog } from "./compile"
+import { Catalog, cleanObsolete, order, writeCompiled } from "./catalog.js"
+import { createCompiledCatalog } from "./compile.js"
 
 import {
   copyFixture,
@@ -14,26 +14,27 @@ import {
   makeNextMessage,
   defaultMergeOptions,
   makeCatalog,
-} from "../tests"
-import { AllCatalogsType } from "./types"
-import { extractFromFiles } from "./catalog/extractFromFiles"
-import { FormatterWrapper, getFormat } from "./formats"
+} from "../tests.js"
+import { AllCatalogsType } from "./types.js"
+import { extractFromFiles } from "./catalog/extractFromFiles.js"
+import { FormatterWrapper, getFormat } from "./formats/index.js"
+import { createBabelExtractor } from "./extractors/babel.js"
 
 export const fixture = (...dirs: string[]) =>
   (
-    path.resolve(__dirname, path.join("fixtures", ...dirs)) +
+    path.resolve(import.meta.dirname, path.join("fixtures", ...dirs)) +
     // preserve trailing slash
-    (dirs[dirs.length - 1].endsWith("/") ? "/" : "")
+    (dirs.at(-1)!.endsWith("/") ? "/" : "")
   ).replace(/\\/g, "/")
 
 function mockConfig(config: Partial<LinguiConfig> = {}) {
   return makeConfig(
     {
-      rootDir: path.join(__dirname, "fixtures"),
+      rootDir: path.join(import.meta.dirname, "fixtures"),
       locales: ["en", "pl"],
       ...config,
     },
-    { skipValidation: true }
+    { skipValidation: true },
   )
 }
 
@@ -41,11 +42,39 @@ describe("Catalog", () => {
   let format: FormatterWrapper
 
   beforeAll(async () => {
-    format = await getFormat("po", {}, "en")
+    format = await getFormat(undefined, "en")
   })
 
   afterEach(() => {
     mockFs.restore()
+  })
+
+  describe("sourcePaths", () => {
+    it("should use current include and exclude patterns", () => {
+      const catalog = new Catalog(
+        {
+          name: "messages",
+          path: "locales/{locale}",
+          include: [fixture("collect/componentA/")],
+          exclude: [],
+          format,
+        },
+        mockConfig(),
+      )
+
+      expect(
+        catalog.sourcePaths.map((file) => path.basename(file)).sort(),
+      ).toEqual(["componentA.js", "index.js"])
+
+      const replacement = fixture("collect/componentB.js")
+      catalog.include = [replacement]
+      expect(catalog.sourcePaths.map((file) => path.basename(file))).toEqual([
+        "componentB.js",
+      ])
+
+      catalog.exclude.push(replacement)
+      expect(catalog.sourcePaths).toEqual([])
+    })
   })
 
   describe("make", () => {
@@ -64,7 +93,7 @@ describe("Catalog", () => {
         },
         mockConfig({
           locales: ["en", "cs"],
-        })
+        }),
       )
 
       // Everything should be empty
@@ -89,7 +118,7 @@ describe("Catalog", () => {
         },
         mockConfig({
           locales: ["en", "cs"],
-        })
+        }),
       )
 
       // Everything should be empty
@@ -111,7 +140,7 @@ describe("Catalog", () => {
         },
         mockConfig({
           locales: ["en", "cs"],
-        })
+        }),
       )
 
       // Everything should be empty
@@ -138,11 +167,11 @@ describe("Catalog", () => {
         },
         mockConfig({
           locales: ["en", "cs"],
-        })
+        }),
       )
 
       // Everything should be empty
-      expect(await catalog.readTemplate()).toMatchSnapshot()
+      expect(await catalog.readTemplate()).toBeUndefined()
 
       await catalog.makeTemplate(defaultMakeTemplateOptions)
       expect(await catalog.readTemplate()).toMatchSnapshot()
@@ -155,8 +184,8 @@ describe("Catalog", () => {
         {
           name: "messages",
           path: path.resolve(
-            __dirname,
-            path.join("fixtures", "pot-template", "{locale}")
+            import.meta.dirname,
+            path.join("fixtures", "pot-template", "{locale}"),
           ),
           include: [],
           exclude: [],
@@ -164,7 +193,7 @@ describe("Catalog", () => {
         },
         mockConfig({
           locales: ["en", "pl"],
-        })
+        }),
       )
 
       const translations = await catalog.getTranslations("en", {
@@ -187,20 +216,55 @@ describe("Catalog", () => {
           fixture("collect-typescript-jsx/tsx-syntax.tsx"),
           fixture("collect-typescript-jsx/macro.tsx"),
         ],
-        mockConfig()
+        mockConfig(),
       )
 
       expect(messages).toMatchSnapshot()
+    })
+
+    it("should sort placeholders to keep them stable between runs", async () => {
+      const runA = await extractFromFiles(
+        [
+          fixture("collect-placeholders-sorting/a.ts"),
+          fixture("collect-placeholders-sorting/b.ts"),
+        ],
+        mockConfig(),
+      )
+
+      const runB = await extractFromFiles(
+        [
+          fixture("collect-placeholders-sorting/b.ts"),
+          fixture("collect-placeholders-sorting/a.ts"),
+        ],
+        mockConfig(),
+      )
+
+      expect(Object.values(runA!)[0]!.placeholders[0]).toStrictEqual(
+        Object.values(runB!)[0]!.placeholders[0],
+      )
+
+      expect(Object.values(runA!)[0]!.placeholders).toMatchInlineSnapshot(`
+        {
+          0: [
+            getUser(),
+            getWorld(),
+          ],
+        }
+      `)
     })
 
     it("should support experimental typescript decorators under a flag", async () => {
       const messages = await extractFromFiles(
         [fixture("collect-typescript-jsx/tsx-experimental-decorators.tsx")],
         mockConfig({
-          extractorParserOptions: {
-            tsExperimentalDecorators: true,
-          },
-        })
+          extractors: [
+            createBabelExtractor({
+              parserOptions: {
+                tsExperimentalDecorators: true,
+              },
+            }),
+          ],
+        }),
       )
 
       expect(messages).toBeTruthy()
@@ -232,10 +296,14 @@ describe("Catalog", () => {
           format,
         },
         mockConfig({
-          extractorParserOptions: {
-            flow: true,
-          },
-        })
+          extractors: [
+            createBabelExtractor({
+              parserOptions: {
+                flow: true,
+              },
+            }),
+          ],
+        }),
       )
 
       const messages = await catalog.collect()
@@ -250,7 +318,7 @@ describe("Catalog", () => {
           exclude: [],
           format,
         },
-        mockConfig()
+        mockConfig(),
       )
 
       const messages = await catalog.collect()
@@ -266,13 +334,82 @@ describe("Catalog", () => {
           exclude: [],
           format,
         },
-        mockConfig()
+        mockConfig(),
       )
 
-      const messages = await catalog.collect()
-      expect(messages[Object.keys(messages)[0]].origin).toStrictEqual([
-        ["../../../../../input.tsx", 5],
-      ])
+      const oldCwd = process.cwd()
+      process.chdir(import.meta.dirname)
+      const messages = (await catalog.collect())!
+
+      process.chdir(oldCwd)
+
+      expect(messages[Object.keys(messages)[0]!]!.origin)
+        .toMatchInlineSnapshot(`
+        [
+          [
+            ../input.tsx,
+            5,
+          ],
+        ]
+      `)
+    })
+
+    it("should respect inline sourcemaps with charset=utf-8", async () => {
+      const catalog = new Catalog(
+        {
+          name: "messages",
+          path: "locales/{locale}",
+          include: [fixture("collect-inline-sourcemaps-charset/")],
+          exclude: [],
+          format,
+        },
+        mockConfig(),
+      )
+
+      const oldCwd = process.cwd()
+      process.chdir(import.meta.dirname)
+      const messages = (await catalog.collect())!
+
+      process.chdir(oldCwd)
+
+      expect(messages[Object.keys(messages)[0]!]!.origin)
+        .toMatchInlineSnapshot(`
+        [
+          [
+            ../input.tsx,
+            5,
+          ],
+        ]
+      `)
+    })
+
+    it("should respect the last inline sourcemap when multiple are present", async () => {
+      const catalog = new Catalog(
+        {
+          name: "messages",
+          path: "locales/{locale}",
+          include: [fixture("collect-inline-sourcemaps-multiple/")],
+          exclude: [],
+          format,
+        },
+        mockConfig(),
+      )
+
+      const oldCwd = process.cwd()
+      process.chdir(import.meta.dirname)
+      const messages = (await catalog.collect())!
+
+      process.chdir(oldCwd)
+
+      expect(messages[Object.keys(messages)[0]!]!.origin)
+        .toMatchInlineSnapshot(`
+        [
+          [
+            ../last.tsx,
+            5,
+          ],
+        ]
+      `)
     })
 
     it("should extract only files passed on options", async () => {
@@ -287,7 +424,7 @@ describe("Catalog", () => {
           exclude: [],
           format,
         },
-        mockConfig()
+        mockConfig(),
       )
 
       const messages = await catalog.collect({
@@ -305,7 +442,7 @@ describe("Catalog", () => {
           exclude: [],
           format,
         },
-        mockConfig()
+        mockConfig(),
       )
 
       const messages = await catalog.collect({
@@ -327,7 +464,7 @@ describe("Catalog", () => {
           exclude: [],
           format,
         },
-        mockConfig()
+        mockConfig(),
       )
       expect.assertions(1)
       await mockConsole(async (console) => {
@@ -337,8 +474,8 @@ describe("Catalog", () => {
 
         expect(console.error).toBeCalledWith(
           expect.stringContaining(
-            `Encountered different default translations for message`
-          )
+            `Encountered different default translations for message`,
+          ),
         )
       })
     })
@@ -352,21 +489,21 @@ describe("Catalog", () => {
           exclude: [],
           format,
         },
-        mockConfig()
+        mockConfig(),
       )
 
       expect.assertions(2)
       await mockConsole(async (console) => {
         const messages = await catalog.collect()
         expect(console.error).toBeCalledWith(
-          expect.stringContaining(`Cannot process file`)
+          expect.stringContaining(`Cannot process file`),
         )
         expect(messages).toBeFalsy()
       })
     })
   })
   it("Catalog.merge should initialize catalogs", async () => {
-    const prevCatalogs: AllCatalogsType = { en: null, cs: null }
+    const prevCatalogs: AllCatalogsType = { en: {}, cs: {} }
     const nextCatalog = {
       "custom.id": makeNextMessage({
         message: "Message with custom ID",
@@ -378,8 +515,8 @@ describe("Catalog", () => {
       (await makeCatalog({ sourceLocale: "en" })).merge(
         prevCatalogs,
         nextCatalog,
-        defaultMergeOptions
-      )
+        defaultMergeOptions,
+      ),
     ).toEqual({
       // catalog for sourceLocale - translation is prefilled
       en: {
@@ -405,7 +542,7 @@ describe("Catalog", () => {
   })
 
   describe("read", () => {
-    it("should return null if file does not exist", async () => {
+    it("should return undefined if file does not exist", async () => {
       // mock empty filesystem
       mockFs()
 
@@ -417,18 +554,18 @@ describe("Catalog", () => {
           exclude: [],
           format,
         },
-        mockConfig()
+        mockConfig(),
       )
 
       const messages = await catalog.read("en")
-      expect(messages).toBeNull()
+      expect(messages).toBeUndefined()
     })
 
     it("should read file in given format", async () => {
       mockFs({
         en: {
           "messages.po": fs.readFileSync(
-            path.resolve(__dirname, "fixtures/messages.po")
+            path.resolve(import.meta.dirname, "fixtures/messages.po"),
           ),
         },
       })
@@ -439,31 +576,7 @@ describe("Catalog", () => {
           include: [],
           format,
         },
-        mockConfig()
-      )
-
-      const messages = await catalog.read("en")
-
-      mockFs.restore()
-      expect(messages).toMatchSnapshot()
-    })
-
-    xit("should read file in previous format", async () => {
-      mockFs({
-        en: {
-          "messages.json": fs.readFileSync(
-            path.resolve(__dirname, "fixtures/messages.json")
-          ),
-        },
-      })
-      const catalog = new Catalog(
-        {
-          name: "messages",
-          path: "{locale}/messages",
-          include: [],
-          format,
-        },
-        mockConfig({ prevFormat: "minimal" })
+        mockConfig(),
       )
 
       const messages = await catalog.read("en")
@@ -479,15 +592,15 @@ describe("Catalog", () => {
         {
           name: "messages",
           path: path.resolve(
-            __dirname,
-            path.join("fixtures", "readAll", "{locale}", "messages")
+            import.meta.dirname,
+            path.join("fixtures", "readAll", "{locale}", "messages"),
           ),
           include: [],
           format,
         },
         mockConfig({
           locales: ["en", "cs"],
-        })
+        }),
       )
 
       const messages = await catalog.readAll()
@@ -500,6 +613,7 @@ describe("cleanObsolete", () => {
   it("should remove obsolete messages from catalog", () => {
     const catalog = {
       Label: makeNextMessage({
+        obsolete: false,
         translation: "Label",
       }),
       PreviousLabel: makeNextMessage({
@@ -528,13 +642,32 @@ describe("order", () => {
       }),
     }
 
-    const orderedCatalogs = order("messageId")(catalog)
+    const orderedCatalogs = order("messageId", catalog)
 
     // Test that the message content is the same as before
     expect(orderedCatalogs).toMatchSnapshot()
 
     // Jest snapshot order the keys automatically, so test that the key order explicitly
     expect(Object.keys(orderedCatalogs)).toMatchSnapshot()
+  })
+
+  it("should not depend on String.localeCompare when ordering message ids", () => {
+    const localeCompare = vi
+      .spyOn(String.prototype, "localeCompare")
+      .mockImplementation(() => {
+        throw new Error("host-locale-dependent comparison")
+      })
+    const catalog = {
+      z: makeNextMessage({ translation: "Z" }),
+      a: makeNextMessage({ translation: "A" }),
+    }
+
+    try {
+      expect(Object.keys(order("messageId", catalog))).toEqual(["a", "z"])
+      expect(localeCompare).not.toHaveBeenCalled()
+    } finally {
+      localeCompare.mockRestore()
+    }
   })
 
   it("should order messages by origin", () => {
@@ -560,7 +693,7 @@ describe("order", () => {
       }),
     }
 
-    const orderedCatalogs = order("origin")(catalog)
+    const orderedCatalogs = order("origin", catalog)
 
     // Test that the message content is the same as before
     expect(orderedCatalogs).toMatchSnapshot()
@@ -569,7 +702,32 @@ describe("order", () => {
     expect(Object.keys(orderedCatalogs)).toMatchSnapshot()
   })
 
-  it("should order messages by message", () => {
+  it("should order messages without origin after messages with origin", () => {
+    const catalog = {
+      LabelB: makeNextMessage({
+        translation: "B",
+        origin: [["file2.js", 2]],
+      }),
+      // e.g. an obsolete message read from a catalog that doesn't store origins
+      LabelObsolete: makeNextMessage({
+        translation: "Obsolete",
+        origin: [],
+        obsolete: true,
+      }),
+      LabelA: makeNextMessage({
+        translation: "A",
+        origin: [["file1.js", 1]],
+      }),
+    }
+
+    expect(Object.keys(order("origin", catalog))).toEqual([
+      "LabelA",
+      "LabelB",
+      "LabelObsolete",
+    ])
+  })
+
+  it("should order messages by message and then by context", () => {
     const catalog = {
       msg1: makeNextMessage({
         message: "B",
@@ -582,6 +740,7 @@ describe("order", () => {
       msg2: makeNextMessage({
         // message is optional.
         translation: "A",
+        context: "context1",
         origin: [["file2.js", 3]],
       }),
       msg3: makeNextMessage({
@@ -594,17 +753,70 @@ describe("order", () => {
         translation: "C",
         origin: [["file1.js", 1]],
       }),
+      msg5: makeNextMessage({
+        message: "B",
+        translation: "B",
+        context: "context3",
+        origin: [["file2.js", 4]],
+      }),
+      msg6: makeNextMessage({
+        message: "B",
+        translation: "B",
+        context: "context2",
+        origin: [["file2.js", 5]],
+      }),
     }
 
-    const orderedCatalogs = order("message")(catalog)
+    const orderedCatalogs = order("message", catalog)
 
     // Jest snapshot order the keys automatically, so test that the key order explicitly
     expect(Object.keys(orderedCatalogs)).toMatchInlineSnapshot(`
       [
         msg2,
         msg1,
+        msg6,
+        msg5,
         msg4,
         msg3,
+      ]
+    `)
+  })
+
+  it("should order by custom function", () => {
+    const catalog = {
+      "global.b": makeNextMessage({
+        translation: "B",
+      }),
+      "global.a": makeNextMessage({
+        translation: "A",
+      }),
+      "about.d": makeNextMessage({
+        translation: "D",
+      }),
+      "about.c": makeNextMessage({
+        translation: "C",
+      }),
+    }
+
+    const orderedCatalogs = order((a, b) => {
+      const aIsGlobal = a.messageId.startsWith("global.")
+      const bIsGlobal = b.messageId.startsWith("global.")
+
+      // Put `global.*` entries first
+      if (aIsGlobal && !bIsGlobal) return -1
+      if (!aIsGlobal && bIsGlobal) return 1
+
+      // Otherwise, sort alphabetically
+      return a.messageId.localeCompare(b.messageId)
+    }, catalog)
+
+    // Test that the message content is the same as before
+    expect(Object.keys(orderedCatalogs)).toMatchInlineSnapshot(`
+      [
+        global.a,
+        global.b,
+        about.c,
+        about.d,
       ]
     `)
   })
@@ -621,9 +833,9 @@ describe("writeCompiled", () => {
         path: path.join(localeDir, "{locale}", "messages"),
         include: [],
         exclude: [],
-        format: await getFormat("po", {}, "en"),
+        format: await getFormat(undefined, "en"),
       },
-      mockConfig()
+      mockConfig(),
     )
   })
 
@@ -638,11 +850,11 @@ describe("writeCompiled", () => {
   ])(
     "Should save namespace $namespace in $extension extension",
     async ({ namespace, extension }) => {
-      const compiledCatalog = createCompiledCatalog("en", {}, { namespace })
+      const { source } = createCompiledCatalog("en", {}, { namespace })
       // Test that the file extension of the compiled catalog is `.mjs`
       expect(
-        await catalog.writeCompiled("en", compiledCatalog, namespace)
+        await writeCompiled(catalog.path, "en", source, namespace),
       ).toMatch(extension)
-    }
+    },
   )
 })

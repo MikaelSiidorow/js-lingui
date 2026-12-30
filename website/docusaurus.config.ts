@@ -11,37 +11,38 @@ const config: Config = {
   organizationName: "lingui",
   onBrokenLinks: "throw",
   onBrokenAnchors: "throw",
-  onBrokenMarkdownLinks: "throw",
   markdown: {
     mermaid: true,
+    hooks: {
+      onBrokenMarkdownLinks: "throw",
+    },
   },
   themes: ["@docusaurus/theme-mermaid"],
+  scripts: [
+    {
+      src: "https://analytics.ahrefs.com/analytics.js",
+      "data-key": "0cNonaTTlbWthDxt4iKy6w",
+      async: true,
+    },
+  ],
   themeConfig: {
     colorMode: {
       disableSwitch: false,
       respectPrefersColorScheme: true,
     },
     announcementBar: {
-      id: "v5_release-available",
-      content:
-        'Lingui <b>v5.0</b> is officially released! <a href="/blog/2024/11/28/announcing-lingui-5.0" target="_blank" rel="noopener noreferrer">Check it out!</a>',
-      backgroundColor: "#89cecf",
-      textColor: "#1a1a1a",
+      id: "runtime-macro",
+      content: `✨ Lingui macros without a build step: meet the experimental <a href="/blog/2026/10/16/runtime-macro">runtime macro</a> ✨`,
+      backgroundColor: "#0d9488",
+      textColor: "#ffffff",
+      isCloseable: true,
     },
+    image: "img/og-image.png",
     metadata: [
-      {
-        name: "title",
-        content: "Lingui - Internationalization Framework for Global Products",
-      },
       {
         name: "description",
         content:
-          "Lingui is a modern internationalization framework for global products. It provides the best developer experience for managing translations and supports all major frameworks.",
-      },
-      {
-        name: "keywords",
-        content:
-          "internationalization, localization, multilingual, translation, i18n, l10n, react, react native, vue, next.js, ICU, javascript, typescript, pseudolocalization, internationalization framework",
+          "Lingui is a lightweight, open-source i18n library for JavaScript and TypeScript: compile-time macros and a CLI for React, React Native, Vue, SolidJS, Astro, Svelte and Node.js.",
       },
     ],
     navbar: {
@@ -81,70 +82,24 @@ const config: Config = {
           "aria-label": "GitHub repository",
         },
         {
-          href: "https://discord.gg/gFWwAYnMtA",
+          href: "https://discord.gg/hdNuF3rupQ",
           position: "right",
           className: "header-discord-link",
           title: "Discord",
           "aria-label": "Discord",
+        },
+        {
+          href: "https://x.com/LinguiJS",
+          position: "right",
+          className: "header-x-link",
+          title: "X",
+          "aria-label": "X",
         },
       ],
     },
     footer: {
       style: "dark",
       copyright: `Copyright © 2017-2022 Tom Ehrlich, © 2022-${new Date().getFullYear()} Crowdin.`,
-      links: [
-        {
-          title: "Docs",
-          items: [
-            {
-              label: "Introduction",
-              to: "/introduction/",
-            },
-            {
-              label: "CLI Reference",
-              to: "/ref/cli",
-            },
-            {
-              label: "Configuration",
-              to: "/ref/conf",
-            },
-          ],
-        },
-        {
-          title: "Community",
-          items: [
-            {
-              label: "Discord",
-              href: "https://discord.gg/gFWwAYnMtA",
-            },
-            {
-              label: "Stack Overflow",
-              href: "https://stackoverflow.com/questions/tagged/linguijs",
-            },
-            {
-              label: "Discussions",
-              href: "https://github.com/lingui/js-lingui/discussions",
-            },
-          ],
-        },
-        {
-          title: "More",
-          items: [
-            {
-              label: "Blog",
-              to: "/blog",
-            },
-            {
-              label: "X",
-              href: "https://x.com/LinguiJS",
-            },
-            {
-              label: "GitHub",
-              href: "https://github.com/lingui/js-lingui",
-            },
-          ],
-        },
-      ],
     },
     algolia: {
       appId: "JJFVB18YWS",
@@ -190,7 +145,80 @@ const config: Config = {
       } satisfies Preset.Options,
     ],
   ],
-  plugins: ["docusaurus-plugin-sass"],
+  plugins: [
+    "docusaurus-plugin-sass",
+    // "Open in ChatGPT / Claude" use the per-page Markdown from the llms.txt plugin below.
+    // Four actions keep the menu short enough to open below the button.
+    [
+      "docusaurus-plugin-copy-page-button",
+      { markdownUrl: true, placement: "toc", enabledActions: ["copy", "view", "chatgpt", "claude"] },
+    ],
+    [
+      "@signalwire/docusaurus-plugin-llms-txt",
+      {
+        siteDescription:
+          "Lingui is a lightweight, open-source internationalization (i18n) library for JavaScript and TypeScript. It brings compile-time macros and a CLI for message extraction to React, React Native, Vue, SolidJS, Astro, Svelte, and Node.js.",
+        content: {
+          enableLlmsFullTxt: true,
+          relativePaths: false,
+          excludeRoutes: [
+            "/",
+            "/search",
+            "/community",
+            "/misc/resources",
+            "/misc/showroom",
+            "/misc/tooling",
+            "/releases/*",
+          ],
+          routeRules: [
+            { route: "/introduction", categoryName: "Introduction" },
+            { route: "/installation", categoryName: "Installation" },
+            { route: "/tutorials/**", categoryName: "Tutorials" },
+            { route: "/guides/**", categoryName: "Guides" },
+            { route: "/ref/**", categoryName: "API Reference" },
+            { route: "/examples", categoryName: "Examples" },
+            { route: "/tools/**", categoryName: "Sync & Collaboration Tools" },
+            { route: "/ai-tools", categoryName: "i18n with AI" },
+            { route: "/misc/**", categoryName: "Comparisons" },
+          ],
+        },
+        includeOrder: [
+          "/introduction",
+          "/installation",
+          "/tutorials/**",
+          "/guides/**",
+          "/ref/**",
+          "/examples/**",
+          "/tools/**",
+          "/ai-tools/**",
+          "/misc/**",
+        ],
+        optionalLinks: [
+          {
+            title: "GitHub repository",
+            url: "https://github.com/lingui/js-lingui",
+            description: "Source code, issues and discussions",
+          },
+          {
+            title: "npm: @lingui/core",
+            url: "https://www.npmjs.com/package/@lingui/core",
+            description:
+              "The runtime package; @lingui/react adds the React bindings and @lingui/cli the command line tool",
+          },
+          {
+            title: "Agent Skills",
+            url: "https://github.com/lingui/skills",
+            description: "Lingui best practices packaged as Agent Skills for coding agents",
+          },
+          {
+            title: "Context7",
+            url: "https://context7.com/lingui/js-lingui",
+            description: "The current documentation served over MCP",
+          },
+        ],
+      },
+    ],
+  ],
 };
 
 export default config;

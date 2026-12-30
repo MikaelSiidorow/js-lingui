@@ -1,7 +1,7 @@
 import { FallbackLocales, LinguiConfig, LinguiConfigNormalized } from "../types"
 
 export function setCldrParentLocales(
-  config: LinguiConfig
+  config: LinguiConfig,
 ): LinguiConfigNormalized {
   if (config.fallbackLocales === false) {
     return {
@@ -10,7 +10,7 @@ export function setCldrParentLocales(
     } as unknown as LinguiConfigNormalized
   }
 
-  if (!config.fallbackLocales.default) {
+  if (!config.fallbackLocales?.default) {
     config.locales.forEach((locale) => {
       const fl = getCldrParentLocale(locale.toLowerCase())
       if (fl && !(config.fallbackLocales as FallbackLocales)[locale]) {
@@ -144,18 +144,18 @@ export function getCldrParentLocale(sourceLocale: string) {
     "es-us": "es",
     "es-uy": "es",
     "es-ve": "es",
-    "pt-ao": "pt",
-    "pt-ch": "pt",
-    "pt-cv": "pt",
-    "pt-fr": "pt",
-    "pt-gq": "pt",
-    "pt-gw": "pt",
-    "pt-lu": "pt",
-    "pt-mo": "pt",
-    "pt-mz": "pt",
+    "pt-ao": ["pt-PT", "pt"],
+    "pt-ch": ["pt-PT", "pt"],
+    "pt-cv": ["pt-PT", "pt"],
+    "pt-fr": ["pt-PT", "pt"],
+    "pt-gq": ["pt-PT", "pt"],
+    "pt-gw": ["pt-PT", "pt"],
+    "pt-lu": ["pt-PT", "pt"],
+    "pt-mo": ["pt-PT", "pt"],
+    "pt-mz": ["pt-PT", "pt"],
     "pt-pt": "pt",
-    "pt-st": "pt",
-    "pt-tl": "pt",
+    "pt-st": ["pt-PT", "pt"],
+    "pt-tl": ["pt-PT", "pt"],
     "az-arab": "az",
     "az-cyrl": "az",
     "blt-latn": "blt",
@@ -199,7 +199,7 @@ export function getCldrParentLocale(sourceLocale: string) {
     "yo-arab": "yo",
     "yue-hans": "yue",
     "zh-hant": "zh",
-    "zh-hant-hk": "zh",
-    "zh-hant-mo": "zh-hant-hk",
+    "zh-hant-hk": ["zh-Hant", "zh"],
+    "zh-hant-mo": ["zh-Hant-HK", "zh-Hant", "zh"],
   }[sourceLocale]
 }

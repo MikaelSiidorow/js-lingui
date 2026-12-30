@@ -87,7 +87,9 @@ const nextConfig = {
 module.exports = nextConfig;
 ```
 
-### Additional Configuration
+## Additional Configuration
+
+### Runtime Modules Configuration
 
 You can configure the plugin by passing the `runtimeModules` option. This option is an object that maps runtime module names to their corresponding module paths and export names. It is essential for macros, which rely on referencing the global `i18n` object.
 
@@ -105,11 +107,53 @@ You can configure the plugin by passing the `runtimeModules` option. This option
 
 For more details, refer to the [Runtime Configuration](/ref/conf#runtimeconfigmodule) section of the documentation.
 
-:::info
-If you would like to suggest a new feature or report a bug, please [open an issue](https://github.com/lingui/swc-plugin/issues) on the GitHub repository.
-:::
+### JSX Placeholder Naming in `<Trans>`
+
+You can configure semantic JSX placeholder names for elements inside `<Trans>` with:
+
+- `jsxPlaceholderAttribute` - custom attribute used to set an explicit placeholder name in JSX (for example, `_t="link"`).
+- `jsxPlaceholderDefaults` - default placeholder names per JSX tag.
+
+```json
+[
+  "@lingui/swc-plugin",
+  {
+    "jsxPlaceholderAttribute": "_t",
+    "jsxPlaceholderDefaults": {
+      "a": "link",
+      "strong": "bold"
+    }
+  }
+]
+```
+
+For behavior details and examples, see [`macro.jsxPlaceholderAttribute`](/ref/conf#macrojsxplaceholderattribute) and [`macro.jsxPlaceholderDefaults`](/ref/conf#macrojsxplaceholderdefaults).
+
+### Descriptor Fields
+
+The `descriptorFields` option controls which message descriptor fields are preserved in the transformed code.
+
+- `"auto"` (default): In production (`NODE_ENV === "production"`), keeps only the `id`. Otherwise, keeps all fields.
+- `"all"`: Keeps `id`, `message`, `context`, and `comment`.
+- `"id-only"`: Strips everything except `id`. Most optimized for production.
+- `"message"`: Keeps `id`, `message`, and `context` (but not `comment`).
+
+For example, to keep `message` and `context` in production builds:
+
+```json
+[
+  "@lingui/swc-plugin",
+  {
+    "descriptorFields": "message"
+  }
+]
+```
 
 ## Examples
 
 - [React with Vite and SWC](https://github.com/lingui/js-lingui/tree/main/examples/vite-project-react-swc)
 - [Next.js with SWC](https://github.com/lingui/js-lingui/tree/main/examples/nextjs-swc)
+
+:::info
+If you would like to suggest a new feature or report a bug, please [open an issue](https://github.com/lingui/swc-plugin/issues) on the GitHub repository.
+:::

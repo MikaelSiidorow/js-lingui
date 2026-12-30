@@ -1,24 +1,25 @@
 {
   "name": "@lingui/extractor-vue",
-  "version": "5.0.0",
-  "description": "Custom Vue.js extractor to be used with the CLI tool",
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.mjs",
-  "types": "./dist/index.d.ts",
+  "version": "6.13.0",
+  "type": "module",
+  "description": "Extractor for the Lingui CLI that finds i18n messages in Vue single-file components",
   "keywords": [
-    "cli",
-    "i18n",
-    "internationalization",
-    "i10n",
-    "localization",
-    "i9n",
-    "translation",
+    "lingui",
     "vue",
-    "vue.js",
-    "multilingual",
-    "lingui-extractor"
+    "vue3",
+    "sfc",
+    "extractor",
+    "i18n",
+    "catalog-extraction",
+    "lingui-cli",
+    "translation"
   ],
-  "repository": "lingui/js-lingui",
+  "homepage": "https://lingui.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lingui/js-lingui.git",
+    "directory": "packages/extractor-vue"
+  },
   "bugs": "https://github.com/lingui/js-lingui/issues",
   "license": "MIT",
   "author": {
@@ -26,24 +27,43 @@
     "email": "christoffer@jahren.it"
   },
   "scripts": {
-    "build": "rimraf ./dist && unbuild",
-    "stub": "unbuild --stub"
+    "build": "unbuild",
+    "check-types": "tsc --noEmit"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.19.0"
   },
   "files": [
     "LICENSE",
     "README.md",
     "/dist"
   ],
+  "exports": {
+    ".": "./dist/index.mjs"
+  },
   "dependencies": {
-    "@lingui/cli": "5.0.0",
-    "@lingui/conf": "5.0.0",
+    "@lingui/cli": "workspace:*",
+    "@lingui/conf": "workspace:*",
     "@vue/compiler-sfc": "^3.2.47"
   },
+  "peerDependencies": {
+    "@lingui/vue": "^6"
+  },
+  "peerDependenciesMeta": {
+    "@lingui/vue": {
+      "optional": true
+    }
+  },
   "devDependencies": {
-    "@lingui/babel-plugin-extract-messages": "5.0.0",
-    "unbuild": "2.0.0"
+    "@lingui/babel-plugin-extract-messages": "workspace:*",
+    "@lingui/core": "workspace:*",
+    "@lingui/native-tools": "^0.2.0",
+    "@lingui/vue": "workspace:*",
+    "typescript": "catalog:",
+    "unbuild": "catalog:",
+    "vitest": "catalog:"
+  },
+  "unbuild": {
+    "declaration": "node16"
   }
 }

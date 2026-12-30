@@ -1,9 +1,17 @@
-import type { JSXElement } from "@babel/types"
-import * as types from "@babel/types"
+import type { JSXElement } from "./types"
 import { MacroJSX } from "./macroJsx"
-import { transformSync } from "@babel/core"
+import {
+  transformSync,
+  types,
+  type PluginItem,
+  type PluginPass,
+} from "@babel/core"
 import type { NodePath } from "@babel/traverse"
 import { JsxMacroName } from "./constants"
+import { makeConfig } from "@lingui/conf"
+import Module from "node:module"
+
+const require = Module.createRequire(import.meta.url)
 
 const parseExpression = (expression: string) => {
   let path: NodePath<JSXElement>
@@ -15,29 +23,34 @@ const parseExpression = (expression: string) => {
     configFile: false,
     presets: [],
     plugins: [
-      "@babel/plugin-syntax-jsx",
-      {
+      require.resolve("@babel/plugin-syntax-jsx"),
+      // Babel 8 accepts only a plugin name or factory here
+      (() => ({
         visitor: {
-          JSXElement: (d) => {
+          JSXElement: (d: NodePath<JSXElement>, state: PluginPass) => {
+            state.set("linguiConfig", makeConfig({}, { skipValidation: true }))
+
             path = d
+            path.context.state = state
             d.stop()
           },
         },
-      },
+      })) as PluginItem,
     ],
   })
 
   return path
 }
 
-function createMacro() {
+function createMacro(getDirective?: (line: number) => any) {
   return new MacroJSX(
     { types },
     {
-      stripNonEssentialProps: false,
-      stripMessageProp: false,
+      descriptorFields: "all",
       transImportName: "Trans",
-    }
+      isLinguiIdentifier: () => true,
+      getDirective,
+    },
   )
 }
 
@@ -97,7 +110,7 @@ describe("jsx macro", () => {
     it("message with plural", () => {
       const macro = createMacro()
       const exp = parseExpression(
-        "<Trans>Message <Plural value={count} /></Trans>"
+        "<Trans>Message <Plural value={count} /></Trans>",
       )
       const tokens = macro.tokenizeTrans(exp)
       expect(tokens).toEqual([
@@ -122,7 +135,7 @@ describe("jsx macro", () => {
     it("plural", () => {
       const macro = createMacro()
       const exp = parseExpression(
-        "<Plural value={count} one='# book' other='# books' />"
+        "<Plural value={count} one='# book' other='# books' />",
       )
       const tokens = macro.tokenizeChoiceComponent(exp, JsxMacroName.Plural)
       expect(tokens).toEqual({
@@ -149,7 +162,7 @@ describe("jsx macro", () => {
           _0='No books'
           one='# book'
           other='# books'
-         />`
+         />`,
       )
       const tokens = macro.tokenizeChoiceComponent(exp, JsxMacroName.Plural)
       expect(tokens).toEqual({
@@ -178,7 +191,7 @@ describe("jsx macro", () => {
           _0='No books'
           one='# book'
           other='# books'
-         />`
+         />`,
       )
       const tokens = macro.tokenizeChoiceComponent(exp, JsxMacroName.Plural)
       expect(tokens).toEqual({
@@ -200,7 +213,7 @@ describe("jsx macro", () => {
     it("plural with template literal", () => {
       const macro = createMacro()
       const exp = parseExpression(
-        "<Plural value={count} one={`# glass of ${drink}`} other={`# glasses of ${drink}`} />"
+        "<Plural value={count} one={`# glass of ${drink}`} other={`# glasses of ${drink}`} />",
       )
       const tokens = macro.tokenizeChoiceComponent(exp, JsxMacroName.Plural)
       expect(tokens).toEqual({
@@ -257,7 +270,7 @@ describe("jsx macro", () => {
               other="they"
             />
           }
-        />`
+        />`,
       )
       const tokens = macro.tokenizeChoiceComponent(exp, JsxMacroName.Plural)
       expect(tokens).toEqual({
@@ -294,11 +307,11 @@ describe("jsx macro", () => {
       const exp = parseExpression(
         `<Select
           value={gender}
-          male="he"
+          _male="he"
           one="heone"
-          female="she"
+          _female="she"
           other="they"
-        />`
+        />`,
       )
       const tokens = macro.tokenizeNode(exp)
       expect(tokens[0]).toMatchObject({
@@ -316,6 +329,20 @@ describe("jsx macro", () => {
           type: "Identifier",
         },
       })
+    })
+  })
+
+  describe("replacePath", () => {
+    it("prefixes explicit static ids when idPrefixLeader is unset", () => {
+      const macro = createMacro(() => ({ idPrefix: "module." }))
+      const exp = parseExpression('<Trans id="greeting">Hello</Trans>')
+      const node = macro.replacePath(exp) as JSXElement
+      const spread = node.openingElement
+        .attributes[0] as types.JSXSpreadAttribute
+      const descriptor = spread.argument as types.ObjectExpression
+      const idProp = descriptor.properties[0] as types.ObjectProperty
+
+      expect(idProp.value).toEqual(types.stringLiteral("module.greeting"))
     })
   })
 })

@@ -1,37 +1,49 @@
-import type { PluginObj, Visitor, PluginPass, BabelFile } from "@babel/core"
-import type * as babelTypes from "@babel/types"
-import { Program, Identifier } from "@babel/types"
+import type { PluginPass, types as babelTypes, Visitor } from "@babel/core"
+import type { Expression, Identifier, Program } from "./types"
 import { MacroJSX } from "./macroJsx"
-import { NodePath } from "@babel/traverse"
+import type { NodePath, Scope } from "@babel/traverse"
 import { MacroJs } from "./macroJs"
+import { JsMacroName, JsxMacroName } from "./constants"
 import {
-  MACRO_CORE_PACKAGE,
-  MACRO_REACT_PACKAGE,
-  MACRO_LEGACY_PACKAGE,
-  JsMacroName,
-} from "./constants"
-import {
-  type LinguiConfigNormalized,
   getConfig as loadConfig,
+  LinguiConfig,
+  type DescriptorFields,
+  type LinguiConfigNormalized,
 } from "@lingui/conf"
-
-let config: LinguiConfigNormalized
+import { ResolvedDescriptorFields } from "./messageDescriptorUtils"
+import {
+  collectLinguiDirectives,
+  findDirectiveForLine,
+} from "./linguiDirective"
 
 export type LinguiPluginOpts = {
-  // explicitly set by CLI when running extraction process
-  extract?: boolean
-  stripMessageField?: boolean
+  /**
+   * Controls which descriptor fields are preserved in the transformed code.
+   *
+   * - `"auto"` (default): In production (`NODE_ENV === "production"`), keeps only the `id`.
+   *    Otherwise, behaves like `"all"`.
+   * - `"all"`: Keeps every field: `id`, `message`, `context`, and `comment`.
+   *    Used by Lingui CLI during extraction.
+   * - `"id-only"`: Strips everything except the `id`. Most optimized for production.
+   * - `"message"`: Keeps `id`, `message`, and `context` (but not `comment`).
+   *    Use when you need runtime access to message and context.
+   *
+   * When not set here, the value from the Lingui configuration
+   * (`descriptorFields` in `lingui.config`) is used instead, so the
+   * setting only needs to be defined once for all transpilers.
+   *
+   * @default "auto"
+   */
+  descriptorFields?: DescriptorFields
+
+  /**
+   * Resolved and normalized Lingui Configuration
+   */
   linguiConfig?: LinguiConfigNormalized
 }
 
 function getConfig(_config?: LinguiConfigNormalized) {
-  if (_config) {
-    config = _config
-  }
-  if (!config) {
-    config = loadConfig()
-  }
-  return config
+  return _config ?? loadConfig()
 }
 
 function reportUnsupportedSyntax(path: NodePath, e: Error) {
@@ -39,7 +51,7 @@ function reportUnsupportedSyntax(path: NodePath, e: Error) {
     `Unsupported macro usage. Please check the examples at https://lingui.dev/ref/macro#examples-of-js-macros.
  If you think this is a bug, fill in an issue at https://github.com/lingui/js-lingui/issues
 
- Error: ${e.message}`
+ Error: ${e.message}`,
   )
 
   // show stack trace where error originally happened
@@ -47,13 +59,56 @@ function reportUnsupportedSyntax(path: NodePath, e: Error) {
   throw codeFrameError
 }
 
-function shouldStripMessageProp(opts: LinguiPluginOpts) {
-  if (typeof opts.stripMessageField === "boolean") {
-    // if explicitly set in options, use it
-    return opts.stripMessageField
+const VALID_DESCRIPTOR_FIELDS = [
+  "auto",
+  "all",
+  "id-only",
+  "message",
+] as LinguiPluginOpts["descriptorFields"][]
+
+const REMOVED_OPTIONS: Record<string, string> = {
+  extract:
+    'Use `descriptorFields: "all"` instead of `extract: true` to preserve all fields during extraction.',
+  stripMessageField:
+    'Use `descriptorFields: "id-only"` instead of `stripMessageField: true`, ' +
+    'or `descriptorFields: "message"` to keep message and context.',
+}
+
+function resolveDescriptorFields(
+  opts: LinguiPluginOpts,
+  linguiConfig?: LinguiConfigNormalized,
+): ResolvedDescriptorFields {
+  // introduced in v6, remove these hints in V7
+  for (const [key, hint] of Object.entries(REMOVED_OPTIONS)) {
+    if (key in (opts as Record<string, unknown>)) {
+      throw new Error(`[lingui] Option "${key}" has been removed. ${hint}`)
+    }
   }
-  // default to strip message in production if no explicit option is set and not during extract
-  return process.env.NODE_ENV === "production" && !opts.extract
+
+  // The plugin option wins; otherwise fall back to the top-level
+  // `descriptorFields` setting from the Lingui configuration, so tools
+  // that don't go through the Babel plugin options (e.g. a Vite or
+  // SvelteKit pipeline reading the config) get the same behaviour.
+  const mode = opts.descriptorFields ?? linguiConfig?.descriptorFields ?? "auto"
+
+  if (!VALID_DESCRIPTOR_FIELDS.includes(mode)) {
+    throw new Error(
+      `[lingui] Invalid descriptorFields value: "${mode}". ` +
+        `Expected one of: ${VALID_DESCRIPTOR_FIELDS.join(", ")}.`,
+    )
+  }
+
+  if (mode !== "auto") {
+    return mode as ResolvedDescriptorFields
+  }
+  // "auto": production → "id-only", otherwise → "all"
+  return process.env.NODE_ENV === "production" ? "id-only" : "all"
+}
+
+// Babel 7 names this `PluginObj` and Babel 8 `PluginObject`
+type PluginObj = {
+  name?: string
+  visitor: Visitor<PluginPass>
 }
 
 type LinguiSymbol = "Trans" | "useLingui" | "i18n"
@@ -61,27 +116,44 @@ type LinguiSymbol = "Trans" | "useLingui" | "i18n"
 const getIdentifierPath = ((path: NodePath, node: Identifier) => {
   let foundPath: NodePath
 
-  path.traverse({
-    Identifier: (path) => {
-      if (path.node === node) {
-        foundPath = path
-        path.stop()
-      }
+  path.traverse(
+    {
+      Identifier: (path) => {
+        if (path.node === node) {
+          foundPath = path
+          path.stop()
+        }
+      },
     },
-  })
+    path.state,
+  )
 
   return foundPath
 }) as any
+
+type MacroImports = {
+  corePackage: Set<NodePath<babelTypes.ImportDeclaration>>
+  jsxPackage: Set<NodePath<babelTypes.ImportDeclaration>>
+  all: Set<NodePath<babelTypes.ImportDeclaration>>
+}
+
+const LinguiSymbolToImportMap = {
+  Trans: "jsxPackage",
+  useLingui: "jsxPackage",
+  i18n: "corePackage",
+} satisfies Record<LinguiSymbol, keyof LinguiConfig["macro"]>
 
 export default function ({
   types: t,
 }: {
   types: typeof babelTypes
 }): PluginObj {
-  function addImport(state: PluginPass, name: LinguiSymbol) {
-    const path = state.get(
-      "macroImport"
-    ) as NodePath<babelTypes.ImportDeclaration>
+  function addImport(
+    macroImports: MacroImports,
+    state: PluginPass,
+    name: LinguiSymbol,
+  ) {
+    const [path] = macroImports[LinguiSymbolToImportMap[name]]
 
     const config = state.get("linguiConfig") as LinguiConfigNormalized
 
@@ -89,42 +161,114 @@ export default function ({
       state.set("has_import_" + name, true)
       const [moduleSource, importName] = config.runtimeConfigModule[name]
 
-      const [newPath] = path.insertAfter(
-        t.importDeclaration(
-          [
-            t.importSpecifier(
-              getSymbolIdentifier(state, name),
-              t.identifier(importName)
-            ),
-          ],
-          t.stringLiteral(moduleSource)
-        )
+      const importDecl = t.importDeclaration(
+        [
+          t.importSpecifier(
+            getSymbolIdentifier(state, name),
+            t.identifier(importName),
+          ),
+        ],
+        t.stringLiteral(moduleSource),
       )
+
+      importDecl.loc = path.node.loc
+
+      const [newPath] = path.insertAfter(importDecl)
 
       path.parentPath.scope.registerDeclaration(newPath)
     }
 
     return path.parentPath.scope.getBinding(
-      getSymbolIdentifier(state, name).name
+      getSymbolIdentifier(state, name).name,
     )
   }
 
-  function getMacroImports(path: NodePath<Program>) {
-    return path.get("body").filter((statement) => {
-      return (
-        statement.isImportDeclaration() &&
-        [
-          MACRO_CORE_PACKAGE,
-          MACRO_REACT_PACKAGE,
-          MACRO_LEGACY_PACKAGE,
-        ].includes(statement.get("source").node.value)
-      )
+  /**
+   * Vue only: `<script setup>` returns macro components as values to the
+   * template, so point those references to the runtime `Trans` instead of
+   * leaving them dangling once the macro import is removed.
+   */
+  function redirectRemainingComponentReferences(
+    path: NodePath<Program>,
+    state: PluginPass,
+    macroImports: MacroImports,
+  ) {
+    const componentNames: string[] = Object.values(JsxMacroName)
+
+    // references were replaced during the transform, refresh the bindings
+    path.scope.crawl()
+
+    macroImports.jsxPackage.forEach((importPath) => {
+      if (importPath.node.importKind === "type") return
+
+      importPath.get("specifiers").forEach((specifier) => {
+        if (
+          !specifier.isImportSpecifier() ||
+          specifier.node.importKind === "type"
+        ) {
+          return
+        }
+
+        const imported = specifier.get("imported").node
+        const importedName = t.isIdentifier(imported)
+          ? imported.name
+          : imported.value
+
+        if (!componentNames.includes(importedName)) return
+
+        const binding = path.scope.getBinding(specifier.node.local.name)
+
+        binding?.referencePaths.forEach((refPath) => {
+          if (!refPath.isIdentifier() || refPath.isJSXIdentifier()) return
+
+          const runtimeBinding = addImport(macroImports, state, "Trans")
+          const [newPath] = refPath.replaceWith(
+            t.identifier(getSymbolIdentifier(state, "Trans").name),
+          )
+          runtimeBinding.reference(newPath)
+        })
+      })
     })
+  }
+
+  function getMacroImports(
+    path: NodePath<Program>,
+    config: LinguiConfigNormalized,
+  ): MacroImports {
+    const corePackage = new Set(
+      path
+        .get("body")
+        .filter(
+          (statement) =>
+            statement.isImportDeclaration() &&
+            config.macro.corePackage.includes(
+              statement.get("source").node.value,
+            ),
+        ) as NodePath<babelTypes.ImportDeclaration>[],
+    )
+
+    const jsxPackage = new Set(
+      path
+        .get("body")
+        .filter(
+          (statement) =>
+            statement.isImportDeclaration() &&
+            config.macro.jsxPackage.includes(
+              statement.get("source").node.value,
+            ),
+        ) as NodePath<babelTypes.ImportDeclaration>[],
+    )
+
+    return {
+      corePackage,
+      jsxPackage,
+      all: new Set([...corePackage, ...jsxPackage]),
+    }
   }
 
   function getSymbolIdentifier(
     state: PluginPass,
-    name: LinguiSymbol
+    name: LinguiSymbol,
   ): Identifier {
     return state.get("linguiIdentifiers")[name]
   }
@@ -132,27 +276,32 @@ export default function ({
   function isLinguiIdentifier(
     path: NodePath,
     node: Identifier,
-    macro: JsMacroName
+    macro: JsMacroName,
+    config: LinguiConfigNormalized,
   ) {
     let identPath = getIdentifierPath(path, node)
 
     if (macro === JsMacroName.useLingui) {
       if (
-        identPath.referencesImport(
-          MACRO_REACT_PACKAGE,
-          JsMacroName.useLingui
-        ) ||
-        identPath.referencesImport(MACRO_LEGACY_PACKAGE, JsMacroName.useLingui)
+        config.macro.jsxPackage.some((moduleSource) =>
+          identPath.referencesImport(moduleSource, JsMacroName.useLingui),
+        )
       ) {
         return true
       }
     } else {
       // useLingui might ask for identifiers which are not direct child of macro
-      identPath = identPath || getIdentifierPath(path.getFunctionParent(), node)
+      identPath =
+        identPath ||
+        getIdentifierPath(
+          path.getFunctionParent() ?? path.scope.getProgramParent().path,
+          node,
+        )
 
       if (
-        identPath.referencesImport(MACRO_CORE_PACKAGE, macro) ||
-        identPath.referencesImport(MACRO_LEGACY_PACKAGE, macro)
+        config.macro.corePackage.some((moduleSource) =>
+          identPath.referencesImport(moduleSource, macro),
+        )
       ) {
         return true
       }
@@ -161,30 +310,32 @@ export default function ({
   }
   return {
     name: "lingui-macro-plugin",
-    pre(file: BabelFile) {
-      file.hub
-    },
     visitor: {
       Program: {
         enter(path, state) {
-          const macroImports = getMacroImports(path)
+          const linguiConfig = getConfig(
+            (state.opts as LinguiPluginOpts).linguiConfig,
+          )
 
-          if (!macroImports.length) {
+          state.set("linguiConfig", linguiConfig)
+
+          const macroImports = getMacroImports(path, linguiConfig)
+
+          if (!macroImports.all.size) {
             return
           }
-
-          state.set("macroImport", macroImports[0])
-
-          state.set(
-            "linguiConfig",
-            getConfig((state.opts as LinguiPluginOpts).linguiConfig)
-          )
 
           state.set("linguiIdentifiers", {
             i18n: path.scope.generateUidIdentifier("i18n"),
             Trans: path.scope.generateUidIdentifier("Trans"),
             useLingui: path.scope.generateUidIdentifier("useLingui"),
-          })
+          } satisfies Record<LinguiSymbol, babelTypes.Identifier>)
+
+          const directives = collectLinguiDirectives(
+            (state.file.ast as babelTypes.File).comments,
+          )
+          const getDirective = (line: number) =>
+            findDirectiveForLine(directives, line)
 
           path.traverse(
             {
@@ -193,13 +344,24 @@ export default function ({
                   { types: t },
                   {
                     transImportName: getSymbolIdentifier(state, "Trans").name,
-                    stripNonEssentialProps:
-                      process.env.NODE_ENV == "production" &&
-                      !(state.opts as LinguiPluginOpts).extract,
-                    stripMessageProp: shouldStripMessageProp(
-                      state.opts as LinguiPluginOpts
+                    descriptorFields: resolveDescriptorFields(
+                      state.opts as LinguiPluginOpts,
+                      linguiConfig,
                     ),
-                  }
+                    transformElement:
+                      linguiConfig.macro.jsxRuntime === "solid"
+                        ? (value) =>
+                            wrapJsxElementAsComponent(t, value, path.scope)
+                        : undefined,
+                    isLinguiIdentifier: (node: Identifier, macro) =>
+                      isLinguiIdentifier(path, node, macro, linguiConfig),
+                    getDirective,
+                    jsxPlaceholderAttribute:
+                      linguiConfig.macro?.jsxPlaceholderAttribute,
+                    jsxPlaceholderDefaults:
+                      linguiConfig.macro?.jsxPlaceholderDefaults,
+                    idPrefixLeader: linguiConfig.macro?.idPrefixLeader,
+                  },
                 )
 
                 let newNode: false | babelTypes.Node
@@ -212,7 +374,7 @@ export default function ({
 
                 if (newNode) {
                   const [newPath] = path.replaceWith(newNode)
-                  addImport(state, "Trans").reference(newPath)
+                  addImport(macroImports, state, "Trans").reference(newPath)
                 }
               },
 
@@ -221,21 +383,21 @@ export default function ({
                   | babelTypes.CallExpression
                   | babelTypes.TaggedTemplateExpression
                 >,
-                state: PluginPass
+                state: PluginPass,
               ) {
                 const macro = new MacroJs({
-                  stripNonEssentialProps:
-                    process.env.NODE_ENV == "production" &&
-                    !(state.opts as LinguiPluginOpts).extract,
-                  stripMessageProp: shouldStripMessageProp(
-                    state.opts as LinguiPluginOpts
+                  types: t,
+                  descriptorFields: resolveDescriptorFields(
+                    state.opts as LinguiPluginOpts,
+                    linguiConfig,
                   ),
                   i18nImportName: getSymbolIdentifier(state, "i18n").name,
                   useLinguiImportName: getSymbolIdentifier(state, "useLingui")
                     .name,
-
                   isLinguiIdentifier: (node: Identifier, macro) =>
-                    isLinguiIdentifier(path, node, macro),
+                    isLinguiIdentifier(path, node, macro, linguiConfig),
+                  getDirective,
+                  idPrefixLeader: linguiConfig.macro?.idPrefixLeader,
                 })
                 let newNode: false | babelTypes.Node
 
@@ -249,23 +411,71 @@ export default function ({
                   const [newPath] = path.replaceWith(newNode)
 
                   if (macro.needsUseLinguiImport) {
-                    addImport(state, "useLingui").reference(newPath)
+                    addImport(macroImports, state, "useLingui").reference(
+                      newPath,
+                    )
+
+                    // rebuild scope bindings if useLingui hook was used
+                    // allow further plugins, such as React Compiler to process
+                    // source correctly
+                    path.scope.crawl()
                   }
 
                   if (macro.needsI18nImport) {
-                    addImport(state, "i18n").reference(newPath)
+                    addImport(macroImports, state, "i18n").reference(newPath)
                   }
                 }
               },
             } as Visitor<PluginPass>,
-            state
+            state,
           )
         },
         exit(path, state) {
-          const macroImports = getMacroImports(path)
-          macroImports.forEach((path) => path.remove())
+          const linguiConfig = state.get(
+            "linguiConfig",
+          ) as LinguiConfigNormalized
+          const macroImports = getMacroImports(path, linguiConfig)
+
+          if (
+            linguiConfig.macro.jsxRuntime === "vue" &&
+            macroImports.jsxPackage.size
+          ) {
+            redirectRemainingComponentReferences(path, state, macroImports)
+          }
+
+          macroImports.all.forEach((path) => path.remove())
         },
       },
     } as Visitor<PluginPass>,
   }
+}
+
+function wrapJsxElementAsComponent(
+  t: typeof babelTypes,
+  value: Expression,
+  scope: Scope,
+): Expression {
+  if (!t.isJSXElement(value)) {
+    return value
+  }
+
+  const props = scope.generateUidIdentifier("props")
+
+  return t.arrowFunctionExpression(
+    [props],
+    t.jsxElement(
+      t.jsxOpeningElement(
+        t.cloneNode(value.openingElement.name),
+        [
+          ...value.openingElement.attributes.map((attribute) =>
+            t.cloneNode(attribute),
+          ),
+          t.jsxSpreadAttribute(props),
+        ],
+        true,
+      ),
+      null,
+      [],
+    ),
+  )
 }

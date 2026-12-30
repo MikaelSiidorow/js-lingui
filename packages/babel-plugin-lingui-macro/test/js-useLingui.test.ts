@@ -17,6 +17,19 @@ function MyComponent() {
     `,
     },
     {
+      name: "works with react compiler",
+      useReactCompiler: true,
+      code: `
+import { useLingui } from '@lingui/react/macro';
+
+function MyComponent() {
+  const { t } = useLingui();
+
+  return <p>{t\`hello\`}</p>;
+}
+    `,
+    },
+    {
       name: "support renamed destructuring",
       code: `
 import { useLingui } from '@lingui/react/macro';
@@ -203,6 +216,32 @@ function MyComponent2() {
 }`,
     },
     {
+      name: "correctly process indexed placeholders in few t calls",
+      code: `
+import { useLingui } from '@lingui/react/macro';
+
+function Home() {
+  const {t} = useLingui();
+  const user = {name: 'John '}
+  return (
+    <main>
+      <button onClick={() =>
+        console.log(t\`Hello \${user.name}\`)
+      }>
+        Hello
+      </button>
+
+      <button onClick={() =>
+        console.log(t\`Bye \${user.name}\`)
+      }>
+        Bye
+      </button>
+    </main>
+  );
+}
+`,
+    },
+    {
       name: "support configuring runtime module import using LinguiConfig.runtimeConfigModule",
       macroOpts: {
         linguiConfig: makeConfig(
@@ -211,7 +250,7 @@ function MyComponent2() {
               useLingui: ["@my/lingui-react", "myUselingui"],
             },
           },
-          { skipValidation: true }
+          { skipValidation: true },
         ),
       },
       code: `

@@ -1,12 +1,35 @@
-import { createMacro, MacroParams } from "babel-plugin-macros"
+import type { NodePath } from "@babel/core"
+import type { Node, Program } from "./types"
 
-import { VisitNodeObject } from "@babel/traverse"
-import { Program } from "@babel/types"
+// `@babel/traverse` 8 no longer exports `VisitNodeObject`
+type VisitNodeObject<S, P extends Node> = {
+  enter?: (path: NodePath<P>, state: S) => void
+  exit?: (path: NodePath<P>, state: S) => void
+}
 
 import linguiPlugin from "./index"
-import { JsMacroName, JsxMacroName } from "./constants"
+import * as Babel from "@babel/core"
 
-function macro({ state, babel, config }: MacroParams) {
+interface MacroParams {
+  state: Babel.PluginPass
+  babel: typeof Babel
+  config?: { [key: string]: any } | undefined
+}
+
+let deprecationWarningShown = false
+
+export function macro({ state, babel, config }: MacroParams) {
+  if (!deprecationWarningShown) {
+    deprecationWarningShown = true
+    console.warn(
+      `[@lingui/macro] Using Lingui macros via "babel-plugin-macros" is deprecated ` +
+        `since v6 and will be removed in the next major version. ` +
+        `Please migrate to the dedicated babel plugin "@lingui/babel-plugin-lingui-macro" ` +
+        `or "@lingui/swc-plugin". ` +
+        `See https://lingui.dev/installation?transpiler=babel#choosing-a-transpiler for installation instructions.`,
+    )
+  }
+
   if (!state.get("linguiProcessed")) {
     state.opts = config
     const plugin = linguiPlugin(babel)
@@ -25,33 +48,3 @@ function macro({ state, babel, config }: MacroParams) {
 
   return { keepImports: true }
 }
-
-;[
-  JsMacroName.defineMessage,
-  JsMacroName.msg,
-  JsMacroName.t,
-  JsMacroName.useLingui,
-  JsMacroName.plural,
-  JsMacroName.select,
-  JsMacroName.selectOrdinal,
-
-  JsxMacroName.Trans,
-  JsxMacroName.Plural,
-  JsxMacroName.Select,
-  JsxMacroName.SelectOrdinal,
-].forEach((name) => {
-  Object.defineProperty(module.exports, name, {
-    get() {
-      throw new Error(
-        `The macro you imported from "@lingui/core/macro" or "@lingui/react/macro" is being executed outside the context of compilation with babel-plugin-macros. ` +
-          `This indicates that you don't have the babel plugin "babel-plugin-macros" configured correctly. ` +
-          `Please see the documentation for how to configure babel-plugin-macros properly: ` +
-          "https://github.com/kentcdodds/babel-plugin-macros/blob/main/other/docs/user.md"
-      )
-    },
-  })
-})
-
-export default createMacro(macro, {
-  configName: "lingui",
-}) as { isBabelMacro: true }

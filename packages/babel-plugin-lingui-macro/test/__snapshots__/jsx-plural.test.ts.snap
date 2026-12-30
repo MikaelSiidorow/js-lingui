@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`#1 1`] = `
 import { Plural } from "@lingui/react/macro";
@@ -15,7 +15,7 @@ import { Plural } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "tYX0sm",
       message:
@@ -53,7 +53,7 @@ import { Trans, Plural } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "X8eyr1",
       message:
@@ -89,7 +89,7 @@ import { Trans as _Trans } from "@lingui/react";
 <_Trans
   render="strong"
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "msg.plural",
       message:
@@ -124,7 +124,7 @@ import { Trans, Plural } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "inner-id-removed",
       message:
@@ -157,7 +157,7 @@ import { Plural } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "EQvNfC",
       message:
@@ -184,10 +184,70 @@ import { Plural as Plural2 } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "EMgKyP",
       message: "{count, plural, one {...} other {...}}",
+      values: {
+        count: count,
+      },
+    }
+  }
+/>;
+
+`;
+
+exports[`Should decode html entities in string options 1`] = `
+import { Plural } from "@lingui/react/macro";
+<Plural value={count} one="# R&amp;D item" other="# R&amp;D items" />;
+
+↓ ↓ ↓ ↓ ↓ ↓
+
+import { Trans as _Trans } from "@lingui/react";
+<_Trans
+  {
+    /** i18n */
+    ...{
+      id: "UMzwF1",
+      message: "{count, plural, one {# R&D item} other {# R&D items}}",
+      values: {
+        count: count,
+      },
+    }
+  }
+/>;
+
+`;
+
+exports[`Should pick only related attributes and pass thru other 1`] = `
+import { Plural } from "@lingui/react/macro";
+<Plural
+  comment="Comment for translator"
+  context="translation context"
+  id="custom.id"
+  render={() => {}}
+  value={count}
+  offset="1"
+  _0="Zero items"
+  few={"few value"}
+  other={"other value"}
+  data-sentry-source-file="file.tsx"
+/>;
+
+↓ ↓ ↓ ↓ ↓ ↓
+
+import { Trans as _Trans } from "@lingui/react";
+<_Trans
+  render={() => {}}
+  data-sentry-source-file="file.tsx"
+  {
+    /** i18n */
+    ...{
+      id: "custom.id",
+      message:
+        "{count, plural, offset:1 =0 {Zero items} few {few value} other {other value}}",
+      comment: "Comment for translator",
+      context: "translation context",
       values: {
         count: count,
       },
@@ -217,7 +277,7 @@ import { Trans as _Trans } from "@lingui/react";
 <_Trans
   render={() => {}}
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "custom.id",
       message:
@@ -249,12 +309,92 @@ import { Trans, Plural } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "oukcm6",
       message: "{count, plural, one {One hello} other {Other hello}}",
       values: {
         count: count,
+      },
+    }
+  }
+/>;
+
+`;
+
+exports[`Should throw when an option is a fragment 1`] = `
+[SyntaxError: <cwd>/<filename>jsx: Unsupported macro usage. Please check the examples at https://lingui.dev/ref/macro#examples-of-js-macros.
+ If you think this is a bug, fill in an issue at https://github.com/lingui/js-lingui/issues
+
+ Error: Fragments are not supported as \`Plural\` options. Wrap the content of \`one\` in \`<Trans>\` instead.
+  3 |         <Plural
+  4 |           value={count}
+> 5 |           one={<><strong>#</strong> book</>}
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  6 |           other="# books"
+  7 |         />;
+  8 |       
+  1 |
+  2 |         import { Plural } from '@lingui/react/macro';
+> 3 |         <Plural
+    |         ^
+  4 |           value={count}
+  5 |           one={<><strong>#</strong> book</>}
+  6 |           other="# books"]
+`;
+
+exports[`With labeled expression as value 1`] = `
+import { Plural } from "@lingui/react/macro";
+<Plural
+  value={{ count: getCount() }}
+  one={"oneText"}
+  other={<a href="/more">A lot of them</a>}
+/>;
+
+↓ ↓ ↓ ↓ ↓ ↓
+
+import { Trans as _Trans } from "@lingui/react";
+<_Trans
+  {
+    /** i18n */
+    ...{
+      id: "blU5AK",
+      message: "{count, plural, one {oneText} other {<0>A lot of them</0>}}",
+      values: {
+        count: getCount(),
+      },
+      components: {
+        0: <a href="/more" />,
+      },
+    }
+  }
+/>;
+
+`;
+
+exports[`With labeled expression as value with ph 1`] = `
+import { Plural } from "@lingui/react/macro";
+import { ph } from "@lingui/core/macro";
+<Plural
+  value={ph({ count: getCount() })}
+  one={"oneText"}
+  other={<a href="/more">A lot of them</a>}
+/>;
+
+↓ ↓ ↓ ↓ ↓ ↓
+
+import { Trans as _Trans } from "@lingui/react";
+<_Trans
+  {
+    /** i18n */
+    ...{
+      id: "blU5AK",
+      message: "{count, plural, one {oneText} other {<0>A lot of them</0>}}",
+      values: {
+        count: getCount(),
+      },
+      components: {
+        0: <a href="/more" />,
       },
     }
   }

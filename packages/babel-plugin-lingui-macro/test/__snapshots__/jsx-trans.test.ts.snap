@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`Elements are replaced with placeholders 1`] = `
 import { Trans } from "@lingui/react/macro";
@@ -19,7 +19,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "k9gsHO",
       message: "Hello <0>World!</0><1/><2>My name is <3> <4>{name}</4></3></2>",
@@ -48,7 +48,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "1cZQQW",
       message: "<0>Component inside expression container</0>",
@@ -70,7 +70,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "SCJtqt",
       message: "<0/>",
@@ -95,7 +95,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "HjKDmx",
       message:
@@ -123,7 +123,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "mY42CM",
       message: "Hello World",
@@ -143,7 +143,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "mY42CM",
       message: "Hello World",
@@ -152,9 +152,9 @@ import { Trans as _Trans } from "@lingui/react";
 />;
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
-      id: "SO/WB8",
+      id: "SO_WB8",
       message: "Hello World",
       context: "my context",
     }
@@ -174,9 +174,9 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
-      id: "K/1Xpr",
+      id: "K_1Xpr",
       message: "<0>This should work \\xA0</0>",
       components: {
         0: <Text />,
@@ -196,7 +196,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "i0M2R8",
       message: "Hello  World",
@@ -217,7 +217,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "UT5PlM",
       message: "Hello, {0}",
@@ -225,7 +225,7 @@ import { Trans as _Trans } from "@lingui/react";
         0: props.world ? (
           <_Trans
             {
-              /*i18n*/
+              /** i18n */
               ...{
                 id: "ELi2P3",
                 message: "world",
@@ -235,9 +235,9 @@ import { Trans as _Trans } from "@lingui/react";
         ) : (
           <_Trans
             {
-              /*i18n*/
+              /** i18n */
               ...{
-                id: "39nd+2",
+                id: "39nd-2",
                 message: "guys",
               }
             }
@@ -268,7 +268,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "UT5PlM",
       message: "Hello, {0}",
@@ -276,7 +276,7 @@ import { Trans as _Trans } from "@lingui/react";
         0: props.world ? (
           <_Trans
             {
-              /*i18n*/
+              /** i18n */
               ...{
                 id: "ELi2P3",
                 message: "world",
@@ -286,9 +286,9 @@ import { Trans as _Trans } from "@lingui/react";
         ) : props.b ? (
           <_Trans
             {
-              /*i18n*/
+              /** i18n */
               ...{
-                id: "lV+268",
+                id: "lV-268",
                 message: "nested",
               }
             }
@@ -296,14 +296,146 @@ import { Trans as _Trans } from "@lingui/react";
         ) : (
           <_Trans
             {
-              /*i18n*/
+              /** i18n */
               ...{
-                id: "39nd+2",
+                id: "39nd-2",
                 message: "guys",
               }
             }
           />
         ),
+      },
+    }
+  }
+/>;
+
+`;
+
+exports[`JSX comment should not affect expression index 1`] = `
+import { Trans } from "@lingui/react/macro";
+// Without comment - expression gets index 0
+<Trans>
+  Click here
+  <Link>{getText()}</Link>
+</Trans>;
+// With comment before expression - expression should STILL get index 0
+<Trans>
+  Click here
+  <Link>
+    {/* @ts-expect-error */}
+    {getText()}
+  </Link>
+</Trans>;
+
+↓ ↓ ↓ ↓ ↓ ↓
+
+// Without comment - expression gets index 0
+import { Trans as _Trans } from "@lingui/react";
+<_Trans
+  {
+    /** i18n */
+    ...{
+      id: "HW7Brx",
+      message: "Click here<0>{0}</0>",
+      values: {
+        0: getText(),
+      },
+      components: {
+        0: <Link />,
+      },
+    }
+  }
+/>;
+// With comment before expression - expression should STILL get index 0
+<_Trans
+  {
+    /** i18n */
+    ...{
+      id: "HW7Brx",
+      message: "Click here<0>{0}</0>",
+      values: {
+        0: getText(),
+      },
+      components: {
+        0: <Link />,
+      },
+    }
+  }
+/>;
+
+`;
+
+exports[`Labeled expressions are supported 1`] = `
+import { Trans } from "@lingui/react/macro";
+<Trans>
+  Hi {{ name: getUserName() }}, my name is {{ myName: getMyName() }}
+</Trans>;
+
+↓ ↓ ↓ ↓ ↓ ↓
+
+import { Trans as _Trans } from "@lingui/react";
+<_Trans
+  {
+    /** i18n */
+    ...{
+      id: "eqk_cH",
+      message: "Hi {name}, my name is {myName}",
+      values: {
+        name: getUserName(),
+        myName: getMyName(),
+      },
+    }
+  }
+/>;
+
+`;
+
+exports[`Labeled expressions with \`as\` expression 1`] = `
+import { Trans } from "@lingui/react/macro";
+import { ph } from "@lingui/core/macro";
+<Trans>
+  Hi {{ name: getUserName() } as any}, my name is{" "}
+  {{ myName: getMyName() } as any}
+</Trans>;
+
+↓ ↓ ↓ ↓ ↓ ↓
+
+import { Trans as _Trans } from "@lingui/react";
+<_Trans
+  {
+    /** i18n */
+    ...{
+      id: "eqk_cH",
+      message: "Hi {name}, my name is {myName}",
+      values: {
+        name: getUserName(),
+        myName: getMyName(),
+      },
+    }
+  }
+/>;
+
+`;
+
+exports[`Labeled expressions with ph helper 1`] = `
+import { Trans } from "@lingui/react/macro";
+import { ph } from "@lingui/core/macro";
+<Trans>
+  Hi {ph({ name: getUserName() })}, my name is {ph({ myName: getMyName() })}
+</Trans>;
+
+↓ ↓ ↓ ↓ ↓ ↓
+
+import { Trans as _Trans } from "@lingui/react";
+<_Trans
+  {
+    /** i18n */
+    ...{
+      id: "eqk_cH",
+      message: "Hi {name}, my name is {myName}",
+      values: {
+        name: getUserName(),
+        myName: getMyName(),
       },
     }
   }
@@ -320,7 +452,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "msg.hello",
       message: "Hello World",
@@ -339,7 +471,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "msg.hello",
       message: "Hello World",
@@ -358,7 +490,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "msg.hello",
       message: "Hello World",
@@ -368,7 +500,46 @@ import { Trans as _Trans } from "@lingui/react";
 
 `;
 
-exports[`Production - all props kept if extract: true 1`] = `
+exports[`Produce the same ID regardless of CRLF, LF, and CR line endings 1`] = `
+import { Trans } from "@lingui/react/macro";
+<Trans>hello</Trans>;
+<Trans>hello</Trans>;
+<Trans>hello</Trans>;
+
+↓ ↓ ↓ ↓ ↓ ↓
+
+import { Trans as _Trans } from "@lingui/react";
+<_Trans
+  {
+    /** i18n */
+    ...{
+      id: "WfCysZ",
+      message: "hello",
+    }
+  }
+/>;
+<_Trans
+  {
+    /** i18n */
+    ...{
+      id: "WfCysZ",
+      message: "hello",
+    }
+  }
+/>;
+<_Trans
+  {
+    /** i18n */
+    ...{
+      id: "WfCysZ",
+      message: "hello",
+    }
+  }
+/>;
+
+`;
+
+exports[`Production - all props kept with descriptorFields: all 1`] = `
 import { Trans } from "@lingui/react/macro";
 <Trans id="msg.hello" comment="Hello World">
   Hello World
@@ -379,7 +550,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "msg.hello",
       message: "Hello World",
@@ -402,7 +573,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "msg.hello",
     }
@@ -411,8 +582,8 @@ import { Trans as _Trans } from "@lingui/react";
 
 `;
 
-exports[`Production - message prop is kept if stripMessageField: false 1`] = `
-import { Trans } from "@lingui/macro";
+exports[`Production - message and context kept with descriptorFields: message 1`] = `
+import { Trans } from "@lingui/react/macro";
 <Trans id="msg.hello" comment="Hello World">
   Hello World
 </Trans>;
@@ -422,7 +593,7 @@ import { Trans } from "@lingui/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "msg.hello",
       message: "Hello World",
@@ -443,7 +614,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "msg.hello",
     }
@@ -462,7 +633,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "NWmRwM",
       message: 'Speak "friend"!',
@@ -471,7 +642,7 @@ import { Trans as _Trans } from "@lingui/react";
 />;
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "custom-id",
       message: 'Speak "friend"!',
@@ -492,7 +663,7 @@ import { Trans as _Trans } from "@lingui/react";
 const cmp = (
   <_Trans
     {
-      /*i18n*/
+      /** i18n */
       ...{
         id: "uzTaYi",
         message: "Hello",
@@ -520,7 +691,7 @@ import { Trans as _Trans } from "@lingui/react";
 <_Trans
   render={() => {}}
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "custom.id",
       message: "Hello World",
@@ -541,9 +712,9 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
-      id: "U8dd/d",
+      id: "U8dd_d",
       message: "hello {count, plural, one {world} other {worlds}}",
     }
   }
@@ -560,7 +731,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "tRMgLt",
       message: "Strip whitespace around arguments: '{name}'",
@@ -584,7 +755,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "Ud4KOf",
       message: "Strip whitespace around tags, but keep <0>forced spaces</0>!",
@@ -612,7 +783,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "3YVd0H",
       message:
@@ -636,7 +807,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "exe3kM",
       message: "How much is {expression}? {count}",
@@ -659,7 +830,7 @@ import { Trans as Trans2 } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "mY42CM",
       message: "Hello World",
@@ -681,11 +852,11 @@ import { t } from "@lingui/core/macro";
 
 ↓ ↓ ↓ ↓ ↓ ↓
 
-import { i18n as _i18n } from "@lingui/core";
 import { Trans as _Trans } from "@lingui/react";
+import { i18n as _i18n } from "@lingui/core";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "QZyANg",
       message: "Read <0>more</0>",
@@ -694,14 +865,14 @@ import { Trans as _Trans } from "@lingui/react";
           <a
             href="/more"
             title={_i18n._(
-              /*i18n*/
+              /** i18n */
               {
                 id: "qzc3IN",
                 message: "Full content of {articleName}",
                 values: {
                   articleName: articleName,
                 },
-              }
+              },
             )}
           />
         ),
@@ -730,14 +901,14 @@ import { i18n as _i18n } from "@lingui/core";
 <a
   href="/about"
   title={_i18n._(
-    /*i18n*/
+    /** i18n */
     {
       id: "esnaQO",
       message: "{count, plural, one {# book} other {# books}}",
       values: {
         count: count,
       },
-    }
+    },
   )}
 >
   About
@@ -754,7 +925,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "EwTON7",
       message: "&",
@@ -775,7 +946,7 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "y10VRI",
       message: "Hi {yourName}, my name is {myName}",
@@ -800,9 +971,9 @@ import { Trans } from "@lingui/react/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
-      id: "+nhkwg",
+      id: "-nhkwg",
       message: "{duplicate} variable {duplicate}",
       values: {
         duplicate: duplicate,
@@ -813,8 +984,8 @@ import { Trans as _Trans } from "@lingui/react";
 
 `;
 
-exports[`stripMessageField option - message prop is removed if stripMessageField: true 1`] = `
-import { Trans } from "@lingui/macro";
+exports[`descriptorFields: id-only - message prop is removed 1`] = `
+import { Trans } from "@lingui/react/macro";
 <Trans id="msg.hello">Hello World</Trans>;
 
 ↓ ↓ ↓ ↓ ↓ ↓
@@ -822,9 +993,146 @@ import { Trans } from "@lingui/macro";
 import { Trans as _Trans } from "@lingui/react";
 <_Trans
   {
-    /*i18n*/
+    /** i18n */
     ...{
       id: "msg.hello",
+    }
+  }
+/>;
+
+`;
+
+exports[`should detects macro imported from config.macro.jsxPackage 1`] = `
+import { Trans } from "@my-lingui/macro";
+<Trans>Hello World</Trans>;
+
+↓ ↓ ↓ ↓ ↓ ↓
+
+import { Trans as _Trans } from "@lingui/react";
+<_Trans
+  {
+    /** i18n */
+    ...{
+      id: "mY42CM",
+      message: "Hello World",
+    }
+  }
+/>;
+
+`;
+
+exports[`should generate Solid components 1`] = `
+import { Trans } from "@lingui/solid/macro";
+<Trans>
+  Hello <a href="/docs">docs</a>.
+</Trans>;
+
+↓ ↓ ↓ ↓ ↓ ↓
+
+import { Trans as _Trans } from "@lingui/solid";
+<_Trans
+  {
+    /** i18n */
+    ...{
+      id: "lqG909",
+      message: "Hello <0>docs</0>.",
+      components: {
+        0: (_props) => <a href="/docs" {..._props} />,
+      },
+    }
+  }
+/>;
+
+`;
+
+exports[`should not point non-JSX references of macro components to the runtime Trans outside of the vue runtime 1`] = `
+import { Trans, Plural } from "@lingui/react/macro";
+const T = Trans;
+const P = Plural;
+<Trans>Hello World</Trans>;
+
+↓ ↓ ↓ ↓ ↓ ↓
+
+import { Trans as _Trans } from "@lingui/react";
+const T = Trans;
+const P = Plural;
+<_Trans
+  {
+    /** i18n */
+    ...{
+      id: "mY42CM",
+      message: "Hello World",
+    }
+  }
+/>;
+
+`;
+
+exports[`should point non-JSX references of macro components to the runtime Trans 1`] = `
+import { Trans, Plural, useLingui } from "@lingui/vue/macro";
+// Vue SFC compiled in dev mode: bindings are returned to the template
+export default {
+  setup() {
+    const { t } = useLingui();
+    const __returned__ = { Trans, Plural, t };
+    return __returned__;
+  },
+};
+
+// inline template (production): components referenced as values
+createVNode(Trans, { id: "x" });
+createVNode(Plural, { id: "y" });
+<Trans>Hello World</Trans>;
+
+↓ ↓ ↓ ↓ ↓ ↓
+
+// Vue SFC compiled in dev mode: bindings are returned to the template
+import { Trans as _Trans } from "@lingui/vue";
+import { useLingui as _useLingui } from "@lingui/vue";
+export default {
+  setup() {
+    const { _: _t } = _useLingui();
+    const __returned__ = {
+      Trans: _Trans,
+      Plural: _Trans,
+      t: _t,
+    };
+    return __returned__;
+  },
+};
+
+// inline template (production): components referenced as values
+createVNode(_Trans, {
+  id: "x",
+});
+createVNode(_Trans, {
+  id: "y",
+});
+<_Trans
+  {
+    /** i18n */
+    ...{
+      id: "mY42CM",
+      message: "Hello World",
+    }
+  }
+/>;
+
+`;
+
+exports[`should respect runtimeConfigModule 1`] = `
+import { Trans } from "@lingui/react/macro";
+<Trans>Hello World</Trans>;
+
+↓ ↓ ↓ ↓ ↓ ↓
+
+import { myTrans as _Trans } from "@my/lingui";
+<_Trans
+  {
+    /** i18n */
+    ...{
+      id: "mY42CM",
+      message: "Hello World",
     }
   }
 />;

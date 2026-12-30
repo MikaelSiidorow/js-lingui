@@ -1,56 +1,97 @@
 import { program } from "commander"
 
-import { getConfig, LinguiConfigNormalized } from "@lingui/conf"
+import {
+  getConfig,
+  LinguiConfigNormalized,
+  ExtractedCatalogType,
+  ExperimentalExtractorBundler,
+} from "@lingui/conf"
 import nodepath from "path"
-import { getFormat } from "./api/formats"
+import { getFormat } from "./api/formats/index.js"
 import fs from "fs/promises"
-import { extractFromFiles } from "./api/catalog/extractFromFiles"
 import normalizePath from "normalize-path"
 
-import { bundleSource } from "./extract-experimental/bundleSource"
+import { createEsbuildBundler } from "./extract-experimental/bundlers/esbuild.js"
+import { globSync } from "node:fs"
+import { styleText } from "node:util"
 import {
-  writeCatalogs,
-  writeTemplate,
-} from "./extract-experimental/writeCatalogs"
-import { getEntryPoints } from "./extract-experimental/getEntryPoints"
-import chalk from "chalk"
+  resolveWorkersOptions,
+  WorkersOptions,
+} from "./api/resolveWorkersOptions.js"
+import { extractFromChunk } from "./extract-experimental/extractFromChunk.js"
 import {
-  extractFromFileWithBabel,
-  getBabelParserOptions,
-} from "./api/extractors/babel"
+  ExtractStats,
+  printExtractStats,
+  writeEntry,
+  WriteEntryParams,
+} from "./extract-experimental/writeCatalogs.js"
+import {
+  createExtractExperimentalWorkerPool,
+  ExtractExperimentalWorkerPool,
+} from "./api/workerPools.js"
+import { buildChunkGraph } from "./extract-experimental/buildChunkGraph.js"
+import { mergeExtractedMessage } from "./api/catalog/extractFromFiles.js"
+import ora from "ora"
+import ms from "ms"
 
-export type CliExtractTemplateOptions = {
-  verbose: boolean
+type CliExtractTemplateOptions = {
+  verbose?: boolean
   files?: string[]
   template?: boolean
   locales?: string[]
   overwrite?: boolean
   clean?: boolean
+  workersOptions: WorkersOptions
 }
 
 export default async function command(
   linguiConfig: LinguiConfigNormalized,
-  options: Partial<CliExtractTemplateOptions>
+  options: CliExtractTemplateOptions,
 ): Promise<boolean> {
-  options.verbose && console.log("Extracting messages from source files…")
+  const startTime = Date.now()
 
-  const config = linguiConfig.experimental?.extractor
+  const extractorConfig = linguiConfig.experimental?.extractor
 
-  if (!config) {
+  if (!extractorConfig) {
     throw new Error(
-      "The configuration for experimental extractor is empty. Please read the docs."
+      "The configuration for experimental extractor is empty. Please read the docs.",
     )
   }
 
   console.log(
-    chalk.yellow(
+    styleText(
+      "yellow",
       [
         "You have using an experimental feature",
         "Experimental features are not covered by semver, and may cause unexpected or broken application behavior." +
           " Use at your own risk.",
         "",
-      ].join("\n")
-    )
+      ].join("\n"),
+    ),
+  )
+
+  // important to initialize ora before worker pool, otherwise it causes
+  // MaxListenersExceededWarning when workers >= 10
+  const spinner = ora()
+
+  // Phase: Resolve entry points
+  spinner.start("Resolving entry points...")
+  let phaseStart = Date.now()
+  const entryPoints = globSync(extractorConfig.entries)
+
+  if (entryPoints.length === 0) {
+    spinner.warn(`No entry points found (${ms(Date.now() - phaseStart)})`)
+    return true
+  }
+
+  const displayEntries = entryPoints
+    .map((e) => normalizePath(nodepath.relative(linguiConfig.rootDir, e)))
+    .slice(0, 10)
+  const moreCount = entryPoints.length - displayEntries.length
+  const entrySummary =
+    displayEntries.join(", ") + (moreCount > 0 ? ` and ${moreCount} more` : "")
+  spinner.succeed(
+    `Found ${entryPoints.length} entry point(s) (${ms(Date.now() - phaseStart)}): ${entrySummary}`,
   )
 
   // unfortunately we can't use os.tmpdir() in this case
@@ -64,109 +105,195 @@ export default async function command(
   const tempDir = await fs.mkdtemp(tmpPrefix)
   await fs.rm(tempDir, { recursive: true, force: true })
 
-  const bundleResult = await bundleSource(
-    linguiConfig,
-    getEntryPoints(config.entries),
-    tempDir,
-    linguiConfig.rootDir
-  )
+  let bundler: ExperimentalExtractorBundler
+  if (extractorConfig.bundler) {
+    bundler = extractorConfig.bundler
+  } else {
+    bundler = createEsbuildBundler({
+      includeDeps: extractorConfig.includeDeps,
+      excludeExtensions: extractorConfig.excludeExtensions,
+      resolveEsbuildOptions: extractorConfig.resolveEsbuildOptions,
+    })
+  }
+
+  // Phase: Bundling
+  spinner.start("Bundling...")
+  phaseStart = Date.now()
+  const bundleResult = await bundler.bundle(entryPoints, tempDir, linguiConfig)
+  spinner.succeed(`Bundling done (${ms(Date.now() - phaseStart)})`)
+
+  const resolvedChunks = buildChunkGraph(bundleResult.chunks)
+
   const stats: { entry: string; content: string }[] = []
 
   let commandSuccess = true
 
-  const format = await getFormat(
-    linguiConfig.format,
-    linguiConfig.formatOptions,
-    linguiConfig.sourceLocale
-  )
+  // Phase: Extract messages from each chunk
+  spinner.start("Extracting messages...")
+  phaseStart = Date.now()
 
-  linguiConfig.extractors = [
-    {
-      match(_filename: string) {
-        return true
-      },
+  let pool: ExtractExperimentalWorkerPool | undefined
+  let resolvedConfigPath: string | undefined
 
-      async extract(filename, code, onMessageExtracted, ctx) {
-        const parserOptions = ctx.linguiConfig.extractorParserOptions
-
-        return extractFromFileWithBabel(
-          filename,
-          code,
-          onMessageExtracted,
-          ctx,
-          {
-            plugins: getBabelParserOptions(filename, parserOptions),
-          },
-          true
-        )
-      },
-    },
-  ]
-
-  for (const outFile of Object.keys(bundleResult.metafile.outputs)) {
-    const messages = await extractFromFiles([outFile], linguiConfig)
-
-    const { entryPoint } = bundleResult.metafile.outputs[outFile]
-
-    let output: string
-
-    if (!messages) {
-      commandSuccess = false
-      continue
+  if (options.workersOptions.poolSize) {
+    resolvedConfigPath = linguiConfig.resolvedConfigPath
+    if (!resolvedConfigPath) {
+      throw new Error(
+        "Multithreading is only supported when lingui config loaded from file system, not passed by API",
+      )
     }
 
-    if (options.template) {
-      output = (
-        await writeTemplate({
-          linguiConfig,
-          clean: options.clean,
-          format,
-          messages,
-          entryPoint,
-          outputPattern: config.output,
-        })
-      ).statMessage
-    } else {
-      output = (
-        await writeCatalogs({
-          locales: options.locales || linguiConfig.locales,
-          linguiConfig,
-          clean: options.clean,
-          format,
-          messages,
-          entryPoint,
-          overwrite: options.overwrite,
-          outputPattern: config.output,
-        })
-      ).statMessage
-    }
+    options.verbose &&
+      console.log(`Use worker pool of size ${options.workersOptions.poolSize}`)
 
-    stats.push({
-      entry: normalizePath(nodepath.relative(linguiConfig.rootDir, entryPoint)),
-      content: output,
+    // the same pool serves both extracting and writing phases
+    pool = createExtractExperimentalWorkerPool({
+      poolSize: options.workersOptions.poolSize,
     })
+  }
+
+  try {
+    const messagesByEntry = new Map<string, ExtractedCatalogType>()
+
+    await Promise.all(
+      resolvedChunks.map(async ({ filePath, entryPoints }) => {
+        const { messages, success } = pool
+          ? await pool.run("extract", resolvedConfigPath!, filePath)
+          : await extractFromChunk(filePath, linguiConfig)
+
+        if (!success) {
+          commandSuccess = false
+        }
+
+        for (const entryPoint of entryPoints) {
+          if (!messagesByEntry.has(entryPoint)) {
+            messagesByEntry.set(entryPoint, {})
+          }
+
+          messages.forEach((message) => {
+            mergeExtractedMessage(
+              message,
+              messagesByEntry.get(entryPoint)!,
+              linguiConfig,
+            )
+          })
+        }
+      }),
+    )
+    spinner.succeed(`Extracting done (${ms(Date.now() - phaseStart)})`)
+
+    // Phase: Write catalogs per entry point
+    // merging, sorting and serializing catalogs is CPU bound,
+    // so it's parallelized across workers same as extracting
+    spinner.start("Writing catalogs...")
+    phaseStart = Date.now()
+    const locales = options.locales || linguiConfig.locales
+
+    const getWriteParams = (
+      entryPoint: string,
+      messages: ExtractedCatalogType,
+    ): WriteEntryParams => ({
+      template: options.template || false,
+      locales,
+      clean: options.clean || false,
+      messages,
+      entryPoint,
+      overwrite: options.overwrite || false,
+      outputPattern: extractorConfig.output,
+    })
+
+    const addStats = (entryPoint: string, entryStats: ExtractStats) => {
+      stats.push({
+        entry: normalizePath(
+          nodepath.relative(linguiConfig.rootDir, entryPoint),
+        ),
+        content: printExtractStats(linguiConfig, entryStats),
+      })
+    }
+
+    if (pool) {
+      // wait for every write to settle before the pool gets destroyed,
+      // otherwise a single failure would terminate workers in the middle of
+      // writing other catalogs and could leave them truncated
+      const results = await Promise.allSettled(
+        Array.from(messagesByEntry, async ([entryPoint, messages]) => {
+          addStats(
+            entryPoint,
+            await pool.run(
+              "writeCatalogs",
+              resolvedConfigPath!,
+              getWriteParams(entryPoint, messages),
+            ),
+          )
+        }),
+      )
+
+      const failure = results.find(
+        (result): result is PromiseRejectedResult =>
+          result.status === "rejected",
+      )
+      if (failure) {
+        throw failure.reason
+      }
+    } else {
+      const format = await getFormat(
+        linguiConfig.format,
+        linguiConfig.sourceLocale,
+      )
+
+      for (const [entryPoint, messages] of messagesByEntry) {
+        addStats(
+          entryPoint,
+          await writeEntry(
+            getWriteParams(entryPoint, messages),
+            linguiConfig,
+            format,
+          ),
+        )
+      }
+    }
+    spinner.succeed(`Writing catalogs done (${ms(Date.now() - phaseStart)})`)
+  } finally {
+    await pool?.destroy()
   }
 
   // cleanup temp directory
   await fs.rm(tempDir, { recursive: true, force: true })
 
-  stats.forEach(({ entry, content }) => {
-    console.log([`Catalog statistics for ${entry}:`, content, ""].join("\n"))
-  })
+  stats
+    .sort((a, b) => a.entry.localeCompare(b.entry))
+    .forEach(({ entry, content }) => {
+      console.log([`Catalog statistics for ${entry}:`, content, ""].join("\n"))
+    })
+
+  const totalTime = Date.now() - startTime
+  if (commandSuccess) {
+    console.log(
+      styleText(
+        "green",
+        `Extraction completed successfully in ${ms(totalTime)}`,
+      ),
+    )
+  } else {
+    console.log(
+      styleText("red", `Extraction completed with errors in ${ms(totalTime)}`),
+    )
+  }
 
   return commandSuccess
 }
 
-type CliOptions = {
+type CliArgs = {
   config?: string
   verbose?: boolean
   template?: boolean
   locale?: string
   overwrite?: boolean
   clean?: boolean
+  workers?: number
 }
 
-if (require.main === module) {
+if (import.meta.main) {
   program
     .option("--config <path>", "Path to the config file")
     .option("--template", "Extract to template")
@@ -174,9 +301,13 @@ if (require.main === module) {
     .option("--clean", "Remove obsolete translations")
     .option("--locale <locale, [...]>", "Only extract the specified locales")
     .option("--verbose", "Verbose output")
+    .option(
+      "--workers <n>",
+      "Number of worker threads to use (default: CPU count - 1, capped at 8; on 1-2 core machines, all cores). Pass `--workers 1` to disable worker threads and run everything in a single process",
+    )
     .parse(process.argv)
 
-  const options = program.opts<CliOptions>()
+  const options = program.opts<CliArgs>()
 
   const config = getConfig({
     configPath: options.config,
@@ -188,6 +319,7 @@ if (require.main === module) {
     locales: options.locale?.split(","),
     overwrite: options.overwrite,
     clean: options.clean,
+    workersOptions: resolveWorkersOptions(options),
   }).then(() => {
     if (!result) process.exit(1)
   })

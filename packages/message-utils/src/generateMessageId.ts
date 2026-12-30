@@ -1,17 +1,16 @@
-import { sha256 } from "js-sha256"
+import { sha256 } from "@noble/hashes/sha2.js"
+import { UNIT_SEPARATOR } from "./constants"
 
-const UNIT_SEPARATOR = "\u001F"
+const textEncoder = new TextEncoder()
 
 export function generateMessageId(msg: string, context = "") {
-  return hexToBase64(sha256(msg + UNIT_SEPARATOR + (context || ""))).slice(0, 6)
-}
+  const hashBytes = sha256(
+    textEncoder.encode(msg + UNIT_SEPARATOR + (context || "")),
+  )
 
-function hexToBase64(hexStr: string) {
-  let base64 = ""
-  for (let i = 0; i < hexStr.length; i++) {
-    base64 += !((i - 1) & 1)
-      ? String.fromCharCode(parseInt(hexStr.substring(i - 1, i + 1), 16))
-      : ""
-  }
-  return btoa(base64)
+  return btoa(String.fromCharCode(...hashBytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "")
+    .slice(0, 6)
 }

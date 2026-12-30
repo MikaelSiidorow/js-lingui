@@ -1,4 +1,5 @@
 import { macroTester } from "./macroTester"
+describe.skip("", () => {})
 
 macroTester({
   cases: [
@@ -54,6 +55,18 @@ macroTester({
           other={otherText}
         />;
       `,
+    },
+    {
+      name: "Select should throw when a case is a fragment",
+      code: `
+        import { Select } from '@lingui/react/macro';
+        <Select
+          value={change}
+          _joined={<><b>{name}</b> joined</>}
+          other="Unknown"
+        />;
+      `,
+      shouldThrow: true,
     },
   ],
 })

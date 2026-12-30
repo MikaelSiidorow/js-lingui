@@ -1,4 +1,4 @@
-// Jest Snapshot v1, https://goo.gl/fbAQLP
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`Nested macros 1`] = `
 import { select, plural } from "@lingui/core/macro";
@@ -15,7 +15,7 @@ select(gender, {
 
 import { i18n as _i18n } from "@lingui/core";
 _i18n._(
-  /*i18n*/
+  /** i18n */
   {
     id: "G8xqGf",
     message:
@@ -24,7 +24,7 @@ _i18n._(
       gender: gender,
       numOfGuests: numOfGuests,
     },
-  }
+  },
 );
 
 `;
@@ -44,7 +44,7 @@ select(gender, {
 
 import { i18n as _i18n } from "@lingui/core";
 _i18n._(
-  /*i18n*/
+  /** i18n */
   {
     id: "j9PNNm",
     message:
@@ -54,7 +54,60 @@ _i18n._(
       numOfGuests: numOfGuests,
       someOtherExp: someOtherExp,
     },
-  }
+  },
+);
+
+`;
+
+exports[`Support msg tagged template as option value in select 1`] = `
+import { select, msg } from "@lingui/core/macro";
+select(gender, {
+  male: msg\`He\`,
+  female: msg\`She\`,
+  other: msg\`They\`,
+});
+
+↓ ↓ ↓ ↓ ↓ ↓
+
+import { i18n as _i18n } from "@lingui/core";
+_i18n._(
+  /** i18n */
+  {
+    id: "3pNdua",
+    message: "{gender, select, male {He} female {She} other {They}}",
+    values: {
+      gender: gender,
+    },
+  },
+);
+
+`;
+
+exports[`Support plural with nested msg in options 1`] = `
+import { select, plural, msg } from "@lingui/core/macro";
+select(gender, {
+  male: plural(numOfGuests, {
+    one: msg\`He invites one guest\`,
+    other: msg\`He invites # guests\`,
+  }),
+  female: msg\`She\`,
+  other: msg\`They\`,
+});
+
+↓ ↓ ↓ ↓ ↓ ↓
+
+import { i18n as _i18n } from "@lingui/core";
+_i18n._(
+  /** i18n */
+  {
+    id: "ybw1EB",
+    message:
+      "{gender, select, male {{numOfGuests, plural, one {He invites one guest} other {He invites # guests}}} female {She} other {They}}",
+    values: {
+      gender: gender,
+      numOfGuests: numOfGuests,
+    },
+  },
 );
 
 `;
